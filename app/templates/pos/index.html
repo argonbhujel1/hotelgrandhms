@@ -109,6 +109,14 @@
   var URL_CHECKOUT = {{ url_for('pos.checkout')|tojson }};
   var URL_FOLIO = {{ url_for('pos.folio_info')|tojson }};
   var URL_CLOSE = {{ url_for('pos.close_folio')|tojson }};
+  var URL_BILL_PRINT = {{ url_for('billing.print_bill', bill_id=0)|tojson }};
+
+  function openBillForPrint(billId) {
+    if (!billId) return false;
+    var target = URL_BILL_PRINT.replace(/0\/print$/, String(billId) + '/print');
+    window.location.assign(target);
+    return true;
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -302,13 +310,14 @@
           alert(d.error || "Sale failed. Check email, menu items, or Settings → Business (PAN).");
           return;
         }
-        var msg = "Order " + d.order_number;
-        if (d.billed) msg += "\nBill " + d.bill_number + "\nRs. " + d.total + "\nSent to billing. Open Billing to print & email.";
-        else msg += "\nAdded to open bill\nFolio total Rs. " + d.folio_total;
-        alert(msg);
+        if (d.billed && d.bill_id) {
+          // Navigate in the current tab so mobile browsers do not block the print page as a popup.
+          openBillForPrint(d.bill_id);
+          return;
+        }
+        alert("Order " + d.order_number + "\nAdded to open bill\nFolio total Rs. " + d.folio_total);
         cart = {};
         renderCart();
-        // Complete sales & send to billing emails the bill (no auto print)
         loadFolio();
       })
       .catch(function () {
@@ -347,7 +356,11 @@
           alert(d.error || "Failed");
           return;
         }
-        alert("Bill " + d.bill_number + " · Rs. " + d.total + "\nOpen Billing → Print to print & email guest.");
+        if (d.bill_id) {
+          openBillForPrint(d.bill_id);
+          return;
+        }
+        alert("Bill " + d.bill_number + " created, but print page could not be opened. Open Billing to print.");
         loadFolio();
       });
   });
