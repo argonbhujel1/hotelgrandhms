@@ -7,6 +7,7 @@ from app.models.order import Order
 from app.models.billing import Bill, Payment
 from app.models.settings import BusinessSettings, TaxSettings
 from app.utils.vat import money, calc_vat_inclusive
+from app.utils.timeutil import npt_now_naive
 
 
 def get_or_open_folio(source, room_id=None, table_id=None, customer_name=None, user_id=None, room_rate=None,
