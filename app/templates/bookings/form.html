@@ -64,10 +64,11 @@
     if (!room || !ci || !co || !ci.value || !co.value) return;
     var opt = room.options[room.selectedIndex];
     var price = parseFloat(opt && opt.getAttribute("data-price") || "0") || 0;
-    var a = new Date(ci.value), b = new Date(co.value);
+    var a = new Date(ci.value.slice(0, 10) + "T00:00:00");
+    var b = new Date(co.value.slice(0, 10) + "T00:00:00");
     var ms = b - a;
     if (ms <= 0) { nightsEl.value = "Invalid"; total.value = 0; return; }
-    var nights = Math.max(1, Math.ceil(ms / (24 * 60 * 60 * 1000)));
+    var nights = Math.round(ms / (24 * 60 * 60 * 1000));
     nightsEl.value = nights + " night(s)";
     var start = new Date(ci.value.slice(0, 10) + "T00:00:00");
     var weekendNights = 0;
