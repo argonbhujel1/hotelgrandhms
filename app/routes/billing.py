@@ -30,6 +30,9 @@ def list_bills():
                 continue
             existing = Folio.query.filter_by(status="open", source="ROOM", room_id=b.room_id).first()
             if existing:
+                if not existing.booking_id:
+                    existing.booking_id = b.id
+                    db.session.commit()
                 continue
             room = db.session.get(Room, b.room_id)
             folio = get_or_open_folio(
@@ -38,6 +41,9 @@ def list_bills():
                 customer_name=getattr(b, "guest_name", None) or "Guest",
                 user_id=current_user.id,
                 room_rate=(room.price if room else 0) or 0,
+                booking_id=b.id,
+                check_in_date=(b.check_in.date() if b.check_in and hasattr(b.check_in, "date") else b.check_in),
+                check_out_date=(b.check_out.date() if b.check_out and hasattr(b.check_out, "date") else b.check_out),
             )
             try:
                 ci = getattr(b, "check_in", None)
