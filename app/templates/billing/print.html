@@ -4,8 +4,25 @@
   <meta charset="UTF-8">
   <title>Bill {{ bill.bill_number }}</title>
   <style>
-    body { font-family: 'Courier New', monospace; font-size: 13px; max-width: 320px; margin: 0 auto; padding: 12px; color: #111; }
-    @media print { body { margin: 0; } .no-print { display: none !important; } }
+    body { font-family: 'Courier New', monospace; font-size: 13px; max-width: 320px; margin: 0 auto; padding: 12px; color: #111; position: relative; }
+    body::before {
+      content: "HOTEL GRAND";
+      position: fixed;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-32deg);
+      color: rgba(90, 90, 90, 0.10);
+      font-family: Arial, sans-serif;
+      font-size: 29px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: -1;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    @media print { body { margin: 0; } .no-print { display: none !important; } body::before { color: rgba(90, 90, 90, 0.12) !important; } } .no-print { display: none !important; } }
     hr { border: none; border-top: 1px dashed #666; margin: 8px 0; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 2px 0; }
