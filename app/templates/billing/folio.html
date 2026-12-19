@@ -48,6 +48,11 @@
     <div>Food: Rs. {{ '%.2f'|format(folio.food_total()|float) }}</div>
     <div>Charges: Rs. {{ '%.2f'|format(folio.charges_total()|float) }}</div>
     <div style="font-size:1.25rem;font-weight:700">Grand Total: Rs. {{ '%.2f'|format(folio.grand_total()|float) }}</div>
+    {% set advance = (folio.booking.advance_amount|float) if folio.booking else 0 %}
+    {% if advance > 0 %}
+    <div style="margin-top:.35rem;color:#16803c;font-weight:600">Advance Paid: Rs. {{ '%.2f'|format(advance) }}</div>
+    <div style="font-weight:700">Balance Due: Rs. {{ '%.2f'|format([0, folio.grand_total()|float - advance]|max) }}</div>
+    {% endif %}
     {% if folio.status == 'open' and current_user.has_permission('billing.create') %}
     <form method="post" action="{{ url_for('billing.close_folio', folio_id=folio.id) }}" style="margin-top:1rem;display:inline-block;text-align:left">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
