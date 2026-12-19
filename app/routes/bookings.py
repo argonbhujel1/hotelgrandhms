@@ -109,8 +109,8 @@ def add_booking():
         except (TypeError, ValueError):
             flash("Please select valid check-in and check-out dates.", "danger")
             return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
-        if check_out <= check_in:
-            flash("Check-out must be after check-in.", "danger")
+        if check_out <= check_in or check_out.date() <= check_in.date():
+            flash("Check-out must be on a date after check-in.", "danger")
             return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
         # Recompute free rooms for selected dates and selected room class.
         rooms = rooms_free_for_range(check_in, check_out)
