@@ -134,9 +134,6 @@ def checkout():
     payment_method = data.get("payment_method") or "cash"
     amount_received = data.get("amount_received")
     customer_email = (data.get("customer_email") or data.get("email") or "").strip()
-    # Counter: email required from staff. Room/Table: use QR guest email if not provided.
-    if source == "COUNTER" and not customer_email:
-        return jsonify({"ok": False, "error": "Customer email is required for counter sales."}), 400
     if source in ("ROOM", "TABLE") and not customer_email:
         from app.models.order import Order
         q = Order.query.filter(Order.status != "CANCELLED")
