@@ -332,13 +332,7 @@ def create_app(config_name=None):
             logout_user()
             flash("Your session was ended by an administrator. Please login again.", "warning")
             return redirect(url_for("auth.login"))
-        if s:
-            s.last_activity = npt_now_naive()
-            s.status = "online"
-            try:
-                db.session.commit()
-            except Exception:
-                db.session.rollback()
+        # last_activity is maintained by /api/heartbeat; avoid a write on every page view.
 
     @flask_app.errorhandler(403)
 
@@ -372,51 +366,53 @@ def create_app(config_name=None):
             "now_npt": now_npt,
         }
 
-    with flask_app.app_context():
-        try:
-            import app.models  # noqa: F401 — register all models
+    # Avoid running schema creation, migrations and seeding on each serverless cold start.
+    if not (os.environ.get("VERCEL") and os.environ.get("HMS_RUN_STARTUP_MIGRATIONS", "0") != "1"):
+        with flask_app.app_context():
             try:
-                import app.models.push  # noqa: F401
-            except Exception:
-                pass
-            db.create_all()
-        except Exception as e:
-            flask_app.logger.warning("create_all skipped: %s", e)
-        try:
-            _ensure_hms_schema()
-        except Exception:
-            pass
-        try:
-            _ensure_schema_patches()
+                import app.models  # noqa: F401 — register all models
+                try:
+                    import app.models.push  # noqa: F401
+                except Exception:
+                    pass
+                db.create_all()
+            except Exception as e:
+                flask_app.logger.warning("create_all skipped: %s", e)
             try:
-                _ensure_menu_categories_hms()
+                _ensure_hms_schema()
             except Exception:
                 pass
             try:
-                _ensure_roles_and_perms()
+                _ensure_schema_patches()
+                try:
+                    _ensure_menu_categories_hms()
+                except Exception:
+                    pass
+                try:
+                    _ensure_roles_and_perms()
+                except Exception:
+                    pass
             except Exception:
                 pass
-        except Exception:
-            pass
-        try:
-            _seed_if_empty()
-        except Exception as e:
-            flask_app.logger.warning("seed skipped: %s", e)
-        try:
-            _ensure_default_admin()
-        except Exception as e:
-            flask_app.logger.warning("default admin: %s", e)
-        try:
-            _ensure_tech_admin()
-        except Exception as e:
-            flask_app.logger.warning("tech admin: %s", e)
-        try:
-            db.session.remove()
-            db.engine.dispose()
-        except Exception:
-            pass
-
-    @flask_app.teardown_appcontext
+            try:
+                _seed_if_empty()
+            except Exception as e:
+                flask_app.logger.warning("seed skipped: %s", e)
+            try:
+                _ensure_default_admin()
+            except Exception as e:
+                flask_app.logger.warning("default admin: %s", e)
+            try:
+                _ensure_tech_admin()
+            except Exception as e:
+                flask_app.logger.warning("tech admin: %s", e)
+            try:
+                db.session.remove()
+                db.engine.dispose()
+            except Exception:
+                pass
+    
+        @flask_app.teardown_appcontext
     def _shutdown_session(exception=None):
         try:
             db.session.remove()
