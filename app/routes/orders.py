@@ -5,6 +5,7 @@ from app.models.order import Order
 from app.services.order_service import change_order_status, create_order
 from app.models.menu import MenuItem, MenuCategory
 from app.models.room import Room, RestaurantTable
+from app.models.booking import Booking
 from decimal import Decimal
 from app.utils.decorators import permission_required
 from app.utils.audit import log_activity
@@ -68,6 +69,16 @@ def set_status(oid):
         flash(str(e), "danger")
     return redirect(request.referrer or url_for("orders.list_orders"))
 
+@orders_bp.route("/room-customer/<int:room_id>")
+@login_required
+@permission_required("orders.accept")
+def room_customer(room_id):
+    booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+    if not booking:
+        return jsonify({"ok": True, "found": False})
+    return jsonify({"ok": True, "found": True, "name": booking.guest_name or "", "email": booking.email or booking.guest_email or "", "phone": booking.phone or booking.guest_phone or ""})
+
+
 @orders_bp.route("/manual", methods=["GET", "POST"])
 @login_required
 @permission_required("orders.accept")
@@ -91,7 +102,13 @@ def manual_add():
         if source == "TABLE" and not table_id:
             flash("Please select a table.", "danger")
             return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
+        customer_name = (request.form.get("customer_name") or "").strip()
         email = (request.form.get("customer_email") or "").strip()
+        if source == "ROOM" and room_id:
+            active_booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+            if active_booking:
+                customer_name = active_booking.guest_name or customer_name
+                email = active_booking.email or active_booking.guest_email or email
         if email and "@" not in email:
             flash("Please enter a valid customer email or leave it blank.", "danger")
             return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
@@ -110,7 +127,7 @@ def manual_add():
                 source=source,
                 room_id=room_id,
                 table_id=table_id,
-                customer_name=request.form.get("customer_name"),
+                customer_name=customer_name,
                 user_id=current_user.id,
             )
             order = create_order(
