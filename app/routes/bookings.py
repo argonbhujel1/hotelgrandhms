@@ -182,7 +182,7 @@ def add_booking():
             return redirect(url_for("billing.view_folio", folio_id=folio_id))
         flash("Booking created.", "success")
         return redirect(url_for("bookings.list_bookings"))
-    return render_template("bookings/form.html", booking=None, rooms=rooms)
+    return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
 
 
 @bookings_bp.route("/<int:bid>/status", methods=["POST"])
