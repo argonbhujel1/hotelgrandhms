@@ -71,6 +71,7 @@
   });
   function loadRoomGuest() {
     if (source.value !== "ROOM" || !room.value) return;
+    guestName.value = ""; guestEmail.value = "";
     guestStatus.textContent = "Checking current room guest";
     fetch(roomCustomerUrl.replace(/0$/, room.value)).then(function (r) { return r.json(); }).then(function (d) {
       if (d.found) { guestName.value = d.name || ""; guestEmail.value = d.email || ""; guestStatus.textContent = "Checked-in guest details loaded from booking."; }
