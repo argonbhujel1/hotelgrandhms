@@ -8,13 +8,16 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY") or "dev-secret-key-change-in-production-hg-garden-2026"
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # Serverless (Vercel): NullPool — never hold connections (Layerbase max_client_conn)
+    # Vercel instances are reused between requests. Keep one short-lived pooled
+    # connection per warm worker; DATABASE_URL must use Neon's -pooler endpoint.
     if os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
-        from sqlalchemy.pool import NullPool
         SQLALCHEMY_ENGINE_OPTIONS = {
-            "poolclass": NullPool,
+            "pool_size": 1,
+            "max_overflow": 0,
+            "pool_recycle": 240,
             "pool_pre_ping": True,
-            "connect_args": {"connect_timeout": 10},
+            "pool_timeout": 5,
+            "connect_args": {"connect_timeout": 5},
         }
     else:
         SQLALCHEMY_ENGINE_OPTIONS = {
