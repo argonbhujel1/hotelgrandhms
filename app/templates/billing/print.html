@@ -61,6 +61,11 @@
   <div class="right">Before VAT: Rs. {{ bill.price_before_vat }}</div>
   <div class="right">VAT @ {{ bill.vat_rate }}% Incl.: Rs. {{ bill.vat_amount }}</div>
   <div class="right bold" style="font-size:15px;margin-top:4px">TOTAL: Rs. {{ bill.total }}</div>
+  {% set advance = (bill.folio.booking.advance_amount|float) if bill.folio and bill.folio.booking else 0 %}
+  {% if advance > 0 %}
+  <div class="right">Advance Paid: Rs. {{ '%.2f'|format(advance) }}</div>
+  <div class="right bold">BALANCE DUE: Rs. {{ '%.2f'|format([0, bill.total|float - advance]|max) }}</div>
+  {% endif %}
   <div class="right">VAT INCLUDED</div>
   <div class="right">Pay: {{ bill.payment_method }} | Recv: {{ bill.amount_received }} | Chg: {{ bill.change_amount }}</div>
   <hr>
