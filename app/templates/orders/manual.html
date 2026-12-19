@@ -1,25 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Manual Order{% block scripts %}
-<script>
-(function () {
-  var source = document.getElementById("manSource");
-  var roomWrap = document.getElementById("manRoom");
-  var tableWrap = document.getElementById("manTable");
-  var room = document.getElementById("manRoomSelect");
-  var table = document.getElementById("manTableSelect");
-  function syncSource() {
-    var value = source.value;
-    roomWrap.style.display = value === "ROOM" ? "block" : "none";
-    tableWrap.style.display = value === "TABLE" ? "block" : "none";
-    room.disabled = value !== "ROOM";
-    table.disabled = value !== "TABLE";
-  }
-  source.addEventListener("change", syncSource);
-  syncSource();
-})();
-</script>
-{% endblock %}
-{% endblock %}
+{% block title %}Manual Order{% endblock %}
 {% block content %}
 <h2 style="margin-bottom:1rem">Add Manual Order</h2>
 <div class="panel" style="max-width:640px">
@@ -61,4 +41,25 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var source = document.getElementById("manSource");
+  var roomWrap = document.getElementById("manRoom");
+  var tableWrap = document.getElementById("manTable");
+  var room = document.getElementById("manRoomSelect");
+  var table = document.getElementById("manTableSelect");
+  function syncSource() {
+    var value = source.value;
+    roomWrap.style.display = value === "ROOM" ? "block" : "none";
+    tableWrap.style.display = value === "TABLE" ? "block" : "none";
+    room.disabled = value !== "ROOM";
+    table.disabled = value !== "TABLE";
+  }
+  source.addEventListener("change", syncSource);
+  syncSource();
+})();
+</script>
 {% endblock %}
