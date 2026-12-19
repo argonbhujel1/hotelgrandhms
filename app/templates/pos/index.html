@@ -278,6 +278,7 @@
   function loadRoomGuest() {
     var roomId = $("posRoom") && $("posRoom").value;
     if ($("posSource").value !== "ROOM" || !roomId) return;
+    $("posCustomer").value = ""; $("posEmail").value = "";
     fetch(URL_ROOM_GUEST.replace(/0$/, roomId)).then(function (r) { return r.json(); }).then(function (d) {
       if (d.found) { $("posCustomer").value = d.name || ""; $("posEmail").value = d.email || ""; }
     }).catch(function () {});
