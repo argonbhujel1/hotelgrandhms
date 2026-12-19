@@ -432,6 +432,11 @@ def _ensure_schema_patches():
     statements = [
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(200)",
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS service_charge NUMERIC(12,2) DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS price_before_vat NUMERIC(12,2) DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS vat_amount NUMERIC(12,2) DEFAULT 0",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS vat_rate_at_time NUMERIC(5,2) DEFAULT 13",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS completed_at TIMESTAMP",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_credentials BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS booking_ref VARCHAR(32)",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(30)",
