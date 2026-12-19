@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
@@ -17,6 +17,18 @@ def _as_dt(v):
     if isinstance(v, datetime):
         return v
     return v
+
+
+def weekend_discount_for_stay(check_in, check_out):
+    """Rs. 200 per room for each Friday/Saturday night in the stay."""
+    start = check_in.date() if hasattr(check_in, "date") else check_in
+    end = check_out.date() if hasattr(check_out, "date") else check_out
+    nights = max(0, (end - start).days)
+    weekend_nights = sum(
+        1 for offset in range(nights)
+        if (start + timedelta(days=offset)).weekday() in (4, 5)
+    )
+    return Decimal("200.00") * weekend_nights, nights
 
 
 def rooms_free_for_range(check_in, check_out, exclude_booking_id=None):
@@ -81,20 +93,40 @@ def add_booking():
     from datetime import timedelta
     _now = datetime.now()
     rooms = rooms_free_for_range(_now, _now + timedelta(days=1))
+    room_classes = [
+        row[0] for row in db.session.query(Room.room_type)
+        .filter(Room.is_active == True)
+        .distinct()
+        .order_by(Room.room_type)
+        .all() if row[0]
+    ]
     if request.method == "POST":
-        room_id = int(request.form.get("room_id"))
-        check_in = datetime.strptime(request.form.get("check_in"), "%Y-%m-%dT%H:%M")
-        check_out = datetime.strptime(request.form.get("check_out"), "%Y-%m-%dT%H:%M")
-        # Recompute free rooms for selected dates
+        room_id = int(request.form.get("room_id") or 0)
+        selected_room_type = (request.form.get("room_type") or "").strip()
+        try:
+            check_in = datetime.strptime(request.form.get("check_in"), "%Y-%m-%dT%H:%M")
+            check_out = datetime.strptime(request.form.get("check_out"), "%Y-%m-%dT%H:%M")
+        except (TypeError, ValueError):
+            flash("Please select valid check-in and check-out dates.", "danger")
+            return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
+        if check_out <= check_in or check_out.date() <= check_in.date():
+            flash("Check-out must be on a date after check-in.", "danger")
+            return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
+        # Recompute free rooms for selected dates and selected room class.
         rooms = rooms_free_for_range(check_in, check_out)
+        rooms = [r for r in rooms if r.room_type == selected_room_type]
+        room = db.session.get(Room, room_id)
         advance = Decimal(request.form.get("advance_amount") or "0")
         if advance <= 0:
             flash("Advance payment is mandatory.", "danger")
-            return render_template("bookings/form.html", booking=None, rooms=rooms)
+            return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
         # Block if room already booked on website/HMS for these dates
-        if room_id not in [r.id for r in rooms]:
-            flash("This room is already booked for those dates (website or HMS). Choose another room or dates.", "danger")
-            return render_template("bookings/form.html", booking=None, rooms=rooms)
+        if not room or room_id not in [r.id for r in rooms] or room.room_type != selected_room_type:
+            flash("Choose an available room from the selected room class.", "danger")
+            return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes, selected_room_type=selected_room_type)
+        weekend_discount, stay_nights = weekend_discount_for_stay(check_in, check_out)
+        room_charge = Decimal(str(room.price or 0)) * stay_nights
+        calculated_total = max(Decimal("0.00"), room_charge - weekend_discount)
         b = Booking(
             guest_name=request.form.get("guest_name"),
             phone=request.form.get("phone"),
@@ -104,7 +136,7 @@ def add_booking():
             check_out=check_out,
             num_guests=int(request.form.get("num_guests") or 1),
             advance_amount=advance,
-            total_amount=Decimal(request.form.get("total_amount") or "0"),
+            total_amount=calculated_total,
             status=request.form.get("status") or "confirmed",
             notes=request.form.get("notes"),
             created_by_id=current_user.id,
@@ -123,15 +155,10 @@ def add_booking():
                 customer_name=b.guest_name,
                 user_id=current_user.id,
                 room_rate=(room.price if room else 0) or 0,
+                booking_id=b.id,
+                check_in_date=b.check_in.date(),
+                check_out_date=b.check_out.date(),
             )
-            try:
-                folio.check_in_date = b.check_in.date() if hasattr(b.check_in, "date") else b.check_in
-            except Exception:
-                pass
-            try:
-                folio.check_out_date = b.check_out.date() if hasattr(b.check_out, "date") else b.check_out
-            except Exception:
-                pass
             folio_id = folio.id
         except Exception as fe:
             from flask import current_app
@@ -155,7 +182,7 @@ def add_booking():
             return redirect(url_for("billing.view_folio", folio_id=folio_id))
         flash("Booking created.", "success")
         return redirect(url_for("bookings.list_bookings"))
-    return render_template("bookings/form.html", booking=None, rooms=rooms)
+    return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
 
 
 @bookings_bp.route("/<int:bid>/status", methods=["POST"])
@@ -231,6 +258,9 @@ def available_rooms_api():
     except Exception:
         return jsonify({"rooms": [], "error": "Invalid dates"}), 400
     rooms = rooms_free_for_range(check_in, check_out)
+    selected_room_type = (request.args.get("room_type") or "").strip()
+    if selected_room_type:
+        rooms = [r for r in rooms if r.room_type == selected_room_type]
     return jsonify({
         "rooms": [
             {"id": r.id, "number": r.number, "room_type": r.room_type, "price": float(r.price or 0)}

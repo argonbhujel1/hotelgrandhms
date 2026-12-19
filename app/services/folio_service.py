@@ -9,7 +9,8 @@ from app.models.settings import BusinessSettings, TaxSettings
 from app.utils.vat import money, calc_vat_inclusive
 
 
-def get_or_open_folio(source, room_id=None, table_id=None, customer_name=None, user_id=None, room_rate=None):
+def get_or_open_folio(source, room_id=None, table_id=None, customer_name=None, user_id=None, room_rate=None,
+                      booking_id=None, check_in_date=None, check_out_date=None):
     source = (source or "COUNTER").upper()
     q = Folio.query.filter_by(status="open", source=source)
     if source == "ROOM" and room_id:
@@ -19,29 +20,53 @@ def get_or_open_folio(source, room_id=None, table_id=None, customer_name=None, u
             return existing
         room = db.session.get(Room, int(room_id))
         rate = room_rate if room_rate is not None else (room.price if room else 0)
+        stay_start = check_in_date or date.today()
+        stay_end = check_out_date
         folio = Folio(
             folio_number=Folio.next_number(),
             source="ROOM",
             room_id=int(room_id),
+            booking_id=booking_id,
             customer_name=customer_name,
             status="open",
             opened_by_id=user_id,
-            check_in_date=date.today(),
-            last_rent_charged_date=date.today(),
+            check_in_date=stay_start,
+            last_rent_charged_date=(stay_end - timedelta(days=1)) if stay_end else stay_start,
             room_rate=money(rate or 0),
         )
         db.session.add(folio)
         db.session.flush()
-        # Day 1 room rent
+        # For a reservation, post each booked night once so the folio matches the stay dates.
         if folio.room_rate and folio.room_rate > 0:
-            db.session.add(FolioCharge(
-                folio_id=folio.id,
-                charge_type="room_rent",
-                description=f"Room rent — {date.today().isoformat()} (Day 1)",
-                charge_date=date.today(),
-                amount=folio.room_rate,
-                created_by_id=user_id,
-            ))
+            if stay_end and stay_end > stay_start:
+                night_dates = []
+                night = stay_start
+                while night < stay_end:
+                    night_dates.append(night)
+                    night += timedelta(days=1)
+            else:
+                night_dates = [stay_start]
+            weekend_nights = 0
+            for day_number, night in enumerate(night_dates, 1):
+                db.session.add(FolioCharge(
+                    folio_id=folio.id,
+                    charge_type="room_rent",
+                    description=f"Room rent — {night.isoformat()} (Night {day_number})",
+                    charge_date=night,
+                    amount=folio.room_rate,
+                    created_by_id=user_id,
+                ))
+                if night.weekday() in (4, 5):
+                    weekend_nights += 1
+            if weekend_nights:
+                db.session.add(FolioCharge(
+                    folio_id=folio.id,
+                    charge_type="discount",
+                    description=f"Weekend Discount — Rs. 200 × {weekend_nights} Friday/Saturday night(s)",
+                    charge_date=stay_start,
+                    amount=money(Decimal("200.00") * weekend_nights * Decimal("-1")),
+                    created_by_id=user_id,
+                ))
         db.session.commit()
         return folio
     if source == "TABLE" and table_id:
@@ -81,9 +106,19 @@ def ensure_room_nights(folio, user_id=None):
         return
     today = date.today()
     last = folio.last_rent_charged_date or folio.check_in_date
-    # Charge for each calendar day after last charged through today
+    # Never charge the checkout date itself for a booking-linked folio.
+    stay_end = None
+    if getattr(folio, "booking_id", None):
+        try:
+            from app.models.booking import Booking
+            booking = db.session.get(Booking, folio.booking_id)
+            if booking and booking.check_out:
+                stay_end = booking.check_out.date() if hasattr(booking.check_out, "date") else booking.check_out
+        except Exception:
+            stay_end = None
+    # Charge for each calendar night after last charged, up to today and before checkout.
     d = last + timedelta(days=1)
-    while d <= today:
+    while d <= today and (stay_end is None or d < stay_end):
         exists = FolioCharge.query.filter_by(
             folio_id=folio.id, charge_type="room_rent", charge_date=d
         ).first()
