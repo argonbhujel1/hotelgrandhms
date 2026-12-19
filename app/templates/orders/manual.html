@@ -51,6 +51,21 @@
   var tableWrap = document.getElementById("manTable");
   var room = document.getElementById("manRoomSelect");
   var table = document.getElementById("manTableSelect");
+  var guestName = document.getElementById("manCustomerName");
+  var guestEmail = document.getElementById("manCustomerEmail");
+  var guestStatus = document.getElementById("manGuestStatus");
+  var autoGuestName = null;
+  var autoGuestEmail = null;
+  var roomCustomerUrl = {{ url_for("orders.room_customer", room_id=0)|tojson }};
+  var search = document.getElementById("manualMenuSearch");
+
+  function clearAutoGuest() {
+    if (autoGuestName !== null && guestName.value === autoGuestName) guestName.value = "";
+    if (autoGuestEmail !== null && guestEmail.value === autoGuestEmail) guestEmail.value = "";
+    autoGuestName = null;
+    autoGuestEmail = null;
+  }
+
   function syncSource() {
     var value = source.value;
     roomWrap.style.display = value === "ROOM" ? "block" : "none";
@@ -58,38 +73,52 @@
     room.disabled = value !== "ROOM";
     table.disabled = value !== "TABLE";
   }
-  var guestName = document.getElementById("manCustomerName");
-  var guestEmail = document.getElementById("manCustomerEmail");
-  var guestStatus = document.getElementById("manGuestStatus");
-  var roomCustomerUrl = {{ url_for("orders.room_customer", room_id=0)|tojson }};
-  var search = document.getElementById("manualMenuSearch");
+
   search.addEventListener("input", function () {
     var q = (this.value || "").toLowerCase().trim();
     document.querySelectorAll(".manual-menu-row").forEach(function (row) {
       row.style.display = !q || (row.getAttribute("data-menu-name") || "").indexOf(q) >= 0 ? "flex" : "none";
     });
   });
+
   function loadRoomGuest() {
-    if (source.value !== "ROOM" || !room.value) return;
-    guestName.value = ""; guestEmail.value = "";
+    clearAutoGuest();
+    if (source.value !== "ROOM" || !room.value) {
+      guestStatus.textContent = "";
+      return;
+    }
+
     guestStatus.textContent = "Checking room booking...";
     fetch(roomCustomerUrl.replace(/0$/, room.value), { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) throw new Error("Guest lookup failed"); return r.json(); })
       .then(function (d) {
+        if (source.value !== "ROOM") return;
         if (d.found) {
-          guestName.value = d.name || "";
-          guestEmail.value = d.email || "";
+          autoGuestName = d.name || "";
+          autoGuestEmail = d.email || "";
+          guestName.value = autoGuestName;
+          guestEmail.value = autoGuestEmail;
           guestStatus.textContent = "Guest loaded (" + (d.booking_status || "booked") + ").";
         } else {
           guestStatus.textContent = "No active booking found for this room. Enter details manually.";
         }
       })
-      .catch(function () { guestStatus.textContent = "Could not load booking details. Enter manually."; });
+      .catch(function () {
+        if (source.value === "ROOM") guestStatus.textContent = "Could not load booking details. Enter manually.";
+      });
   }
-  source.addEventListener("change", function () { syncSource(); loadRoomGuest(); });
+
+  source.addEventListener("change", function () {
+    if (source.value !== "ROOM") {
+      clearAutoGuest();
+      guestStatus.textContent = "";
+    }
+    syncSource();
+    if (source.value === "ROOM") loadRoomGuest();
+  });
   room.addEventListener("change", loadRoomGuest);
   syncSource();
-  loadRoomGuest();
+  if (source.value === "ROOM") loadRoomGuest();
 })();
 </script>
 {% endblock %}
