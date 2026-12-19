@@ -4,6 +4,7 @@ from app import db
 from app.models.menu import MenuCategory, MenuItem
 from app.models.room import Room, RestaurantTable
 from app.models.folio import Folio
+from app.models.booking import Booking
 from app.services.order_service import create_order
 from app.services.folio_service import get_or_open_folio, close_folio_and_bill, ensure_room_nights
 from app.utils.decorators import permission_required
@@ -120,10 +121,12 @@ def folio_info():
 @permission_required("pos.complete")
 def checkout():
     data = request.get_json(silent=True) or {}
-    # POS is counter-only. Room/table orders use QR and attach to open folios in Billing.
-    source = "COUNTER"
-    room_id = None
-    table_id = None
+    source = (data.get("source") or "COUNTER").upper()
+    if source not in ("COUNTER", "ROOM", "TABLE"): source = "COUNTER"
+    room_id = int(data.get("room_id")) if source == "ROOM" and data.get("room_id") else None
+    table_id = int(data.get("table_id")) if source == "TABLE" and data.get("table_id") else None
+    if source == "ROOM" and not room_id: return jsonify({"ok": False, "error": "Please select a room"}), 400
+    if source == "TABLE" and not table_id: return jsonify({"ok": False, "error": "Please select a table"}), 400
 
     items_raw = data.get("items") or []
     if not items_raw:
@@ -133,7 +136,13 @@ def checkout():
     close_bill = bool(data.get("close_bill"))
     payment_method = data.get("payment_method") or "cash"
     amount_received = data.get("amount_received")
+    customer_name = (data.get("customer_name") or "").strip()
     customer_email = (data.get("customer_email") or data.get("email") or "").strip()
+    if source == "ROOM" and room_id:
+        active_booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+        if active_booking:
+            customer_name = active_booking.guest_name or customer_name
+            customer_email = active_booking.email or active_booking.guest_email or customer_email
     if source in ("ROOM", "TABLE") and not customer_email:
         from app.models.order import Order
         q = Order.query.filter(Order.status != "CANCELLED")
@@ -150,7 +159,7 @@ def checkout():
             source=source,
             room_id=room_id,
             table_id=table_id,
-            customer_name=data.get("customer_name"),
+            customer_name=customer_name,
             user_id=current_user.id,
         )
         order = create_order(
