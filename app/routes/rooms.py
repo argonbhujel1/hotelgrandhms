@@ -6,7 +6,7 @@ from app import db
 from app.models.room import Room, RestaurantTable, QRCode
 from app.utils.decorators import permission_required
 from app.utils.audit import log_activity, log_audit
-from app.utils.uploads import save_upload
+from app.utils.cloudinary_upload import upload_media
 from decimal import Decimal
 
 rooms_bp = Blueprint("rooms", __name__)
@@ -49,9 +49,12 @@ def add_room():
         f = request.files.get("image")
         if f and f.filename:
             try:
-                room.image_path = save_upload(f, "rooms")
-            except ValueError as e:
-                flash(str(e), "danger")
+                media = upload_media(f, "rooms")
+                if media:
+                    room.image_url = media.get("url") or None
+                    room.image_path = media.get("local_path") or None
+            except Exception as e:
+                flash(f"Room image upload failed: {e}", "danger")
                 return render_template("rooms/form.html", room=None)
         db.session.add(room)
         db.session.flush()
@@ -86,9 +89,12 @@ def edit_room(room_id):
         f = request.files.get("image")
         if f and f.filename:
             try:
-                room.image_path = save_upload(f, "rooms")
-            except ValueError as e:
-                flash(str(e), "danger")
+                media = upload_media(f, "rooms")
+                if media:
+                    room.image_url = media.get("url") or None
+                    room.image_path = media.get("local_path") or None
+            except Exception as e:
+                flash(f"Room image upload failed: {e}", "danger")
                 return render_template("rooms/form.html", room=room)
         db.session.commit()
         log_audit("edit_room", module="rooms", record_type="Room", record_id=room.id, previous=old, new=f"{room.number}/{room.status}/{room.price}")
