@@ -106,6 +106,10 @@ def _build_bill_pdf(bill):
     from reportlab.lib.units import mm
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
+    from app.models.settings import BusinessSettings
+    hotel_settings = BusinessSettings.query.first()
+    pan_number = bill.pan or (hotel_settings.pan if hotel_settings else "") or "—"
+    vat_number = bill.vat_number or (hotel_settings.vat_number if hotel_settings else "") or "—"
     output = BytesIO()
     doc = SimpleDocTemplate(output, pagesize=A4, rightMargin=14*mm, leftMargin=14*mm,
                             topMargin=14*mm, bottomMargin=14*mm)
@@ -117,7 +121,7 @@ def _build_bill_pdf(bill):
         Paragraph(escape(bill.hotel_name or "HOTEL GRAND GARDEN"), styles["HotelTitle"]),
         Paragraph(escape(bill.business_name or "Family Restaurant &amp; Bar"), styles["CenterSmall"]),
         Paragraph(escape(bill.address or ""), styles["CenterSmall"]),
-        Paragraph(f"PAN: {escape(bill.pan or '—')} &nbsp; VAT: {escape(bill.vat_number or '—')}", styles["CenterSmall"]),
+        Paragraph(f"PAN No.: {escape(pan_number)} &nbsp; VAT: {escape(vat_number)}", styles["CenterSmall"]),
         Paragraph(escape(bill.phone or ""), styles["CenterSmall"]),
         Spacer(1, 8*mm),
         Paragraph(f"<b>Bill No:</b> {escape(bill.bill_number)}", styles["Normal"]),
