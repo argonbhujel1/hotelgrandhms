@@ -63,6 +63,7 @@ class User(UserMixin, db.Model):
     department = db.Column(db.String(100))
     role_id = db.Column(db.Integer, db.ForeignKey("roles.id"), nullable=False)
     is_active = db.Column(db.Boolean, default=True, index=True)
+    must_change_credentials = db.Column(db.Boolean, default=False, nullable=False)
     joining_date = db.Column(db.Date)
     created_at = db.Column(db.DateTime, default=npt_now_naive)
     updated_at = db.Column(db.DateTime, default=npt_now_naive, onupdate=npt_now_naive)
