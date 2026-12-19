@@ -403,6 +403,10 @@ def create_app(config_name=None):
         except Exception as e:
             flask_app.logger.warning("seed skipped: %s", e)
         try:
+            _ensure_default_admin()
+        except Exception as e:
+            flask_app.logger.warning("default admin: %s", e)
+        try:
             _ensure_tech_admin()
         except Exception as e:
             flask_app.logger.warning("tech admin: %s", e)
@@ -427,6 +431,7 @@ def _ensure_schema_patches():
     from sqlalchemy import text
     statements = [
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(200)",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_credentials BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS booking_ref VARCHAR(32)",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(30)",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_email VARCHAR(150)",
@@ -577,6 +582,7 @@ def _seed_if_empty():
         role_id=roles["super_admin"].id,
         is_active=True,
         department="Management",
+        must_change_credentials=True,
     )
     db.session.add(admin)
     # Technical admin for maintenance
@@ -660,6 +666,29 @@ def _ensure_hms_schema():
                 db.session.rollback()
             except Exception:
                 pass
+
+
+def _ensure_default_admin():
+    """Create the first-login admin only when the account does not already exist."""
+    from app.models.user import User, Role
+    from werkzeug.security import generate_password_hash
+    if User.query.filter_by(username="admin").first():
+        return
+    role = Role.query.filter_by(code="super_admin").first()
+    if not role:
+        return
+    email = "info@hotelgrand.com.np"
+    if User.query.filter_by(email=email).first():
+        email = "admin@hotelgrand.com.np"
+    if User.query.filter_by(email=email).first():
+        email = "hotel-admin@hotelgrand.com.np"
+    db.session.add(User(
+        username="admin", email=email, full_name="System Administrator",
+        employee_id="HG-EMP-001", password_hash=generate_password_hash("admin123"),
+        role_id=role.id, is_active=True, department="Management",
+        must_change_credentials=True,
+    ))
+    db.session.commit()
 
 
 def _ensure_tech_admin():
