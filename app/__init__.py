@@ -431,6 +431,7 @@ def _ensure_schema_patches():
     from sqlalchemy import text
     statements = [
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(200)",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount NUMERIC(12,2) DEFAULT 0",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_credentials BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS booking_ref VARCHAR(32)",
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_phone VARCHAR(30)",
