@@ -24,16 +24,26 @@
         <div class="form-group"><label>Customer email (optional)</label><input name="customer_email" id="manCustomerEmail" type="email" placeholder="guest@gmail.com"></div><div class="form-group" id="manGuestStatus" style="font-size:.85rem;color:var(--muted)"></div>
       </div>
       <div class="form-group"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
-      <h3 style="margin:1rem 0 .5rem;font-size:1rem">Items</h3><div class="form-group"><input type="search" id="manualMenuSearch" placeholder="Search menu items..." style="width:100%"></div>
-      {% for i in items %}
-      <div class="manual-menu-row" data-menu-name="{{ i.name|lower }}" style="display:flex;gap:.75rem;align-items:center;padding:.35rem 0;border-bottom:1px solid var(--border)">
-        <input type="hidden" name="item_id" value="{{ i.id }}">
-        <span style="flex:1">{{ i.name }} <small style="color:var(--muted)">Rs. {{ i.price }}{% if i.prep_time_minutes %} · {{ i.prep_time_minutes }}m{% endif %}</small></span>
-        <input type="number" name="qty" value="0" min="0" style="width:70px;padding:.35rem;border:1px solid var(--border);border-radius:6px">
+
+      <h3 style="margin:1rem 0 .65rem;font-size:1rem">Select Category</h3>
+      <div id="manualCategories" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem">
+        {% for category in categories %}
+        <button type="button" class="btn btn-outline manual-category-btn" data-category-id="{{ category.id }}">{{ category.name }}</button>
+        {% else %}
+        <p style="color:var(--muted)">No active categories found. Add categories first.</p>
+        {% endfor %}
       </div>
-      {% else %}
-      <p style="color:var(--muted)">No menu items. Add menu first.</p>
-      {% endfor %}
+      <div id="manualCategoryItems" style="display:none">
+        <h3 id="manualSelectedCategory" style="margin:.5rem 0;font-size:1rem"></h3>
+        {% for i in items %}
+        <div class="manual-menu-row" data-category-id="{{ i.category_id or '' }}" style="display:none;gap:.75rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--border)">
+          <input type="hidden" name="item_id" value="{{ i.id }}">
+          <span style="flex:1">{{ i.name }} <small style="color:var(--muted)">Rs. {{ i.price }}{% if i.prep_time_minutes %} · {{ i.prep_time_minutes }}m{% endif %}</small></span>
+          <input type="number" name="qty" value="0" min="0" style="width:70px;padding:.35rem;border:1px solid var(--border);border-radius:6px">
+        </div>
+        {% endfor %}
+        <p id="manualNoCategoryItems" style="display:none;color:var(--muted)">No available items in this category.</p>
+      </div>
       <div class="form-actions">
         <button type="submit" class="btn btn-primary">Create Order → Billing</button>
         <a href="{{ url_for('orders.list_orders') }}" class="btn btn-outline">Cancel</a>
@@ -57,7 +67,6 @@
   var autoGuestName = null;
   var autoGuestEmail = null;
   var roomCustomerUrl = {{ url_for("orders.room_customer", room_id=0)|tojson }};
-  var search = document.getElementById("manualMenuSearch");
 
   function clearAutoGuest() {
     if (autoGuestName !== null && guestName.value === autoGuestName) guestName.value = "";
@@ -74,20 +83,12 @@
     table.disabled = value !== "TABLE";
   }
 
-  search.addEventListener("input", function () {
-    var q = (this.value || "").toLowerCase().trim();
-    document.querySelectorAll(".manual-menu-row").forEach(function (row) {
-      row.style.display = !q || (row.getAttribute("data-menu-name") || "").indexOf(q) >= 0 ? "flex" : "none";
-    });
-  });
-
   function loadRoomGuest() {
     clearAutoGuest();
     if (source.value !== "ROOM" || !room.value) {
       guestStatus.textContent = "";
       return;
     }
-
     guestStatus.textContent = "Checking room booking...";
     fetch(roomCustomerUrl.replace(/0$/, room.value), { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) throw new Error("Guest lookup failed"); return r.json(); })
@@ -118,7 +119,29 @@
   });
   room.addEventListener("change", loadRoomGuest);
   syncSource();
-  if (source.value === "ROOM") loadRoomGuest();
+
+  var categoryButtons = document.querySelectorAll(".manual-category-btn");
+  var categoryItems = document.getElementById("manualCategoryItems");
+  var selectedCategory = document.getElementById("manualSelectedCategory");
+  var noItems = document.getElementById("manualNoCategoryItems");
+  categoryButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      var id = button.getAttribute("data-category-id");
+      var found = 0;
+      document.querySelectorAll(".manual-menu-row").forEach(function (row) {
+        var visible = row.getAttribute("data-category-id") === id;
+        row.style.display = visible ? "flex" : "none";
+        if (visible) found++;
+      });
+      categoryButtons.forEach(function (b) {
+        b.classList.toggle("btn-primary", b === button);
+        b.classList.toggle("btn-outline", b !== button);
+      });
+      selectedCategory.textContent = button.textContent.trim();
+      noItems.style.display = found ? "none" : "block";
+      categoryItems.style.display = "block";
+    });
+  });
 })();
 </script>
 {% endblock %}
