@@ -104,12 +104,39 @@ def _build_bill_pdf(bill):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as PDFImage
+    from flask import current_app
+    import os
+    from urllib.request import urlopen
 
     from app.models.settings import BusinessSettings
     hotel_settings = BusinessSettings.query.first()
     pan_number = bill.pan or (hotel_settings.pan if hotel_settings else "") or "—"
     vat_number = bill.vat_number or (hotel_settings.vat_number if hotel_settings else "") or "—"
+    def branding_image(path, max_width, max_height):
+        """Load a configured local-static or remote branding image for the emailed PDF."""
+        if not path:
+            return None
+        try:
+            if str(path).startswith(("https://", "http://")):
+                with urlopen(str(path), timeout=6) as response:
+                    image_data = BytesIO(response.read())
+            else:
+                relative = str(path).lstrip("/")
+                if relative.startswith("static/"):
+                    relative = relative[len("static/"):]
+                image_path = os.path.join(current_app.static_folder, relative)
+                if not os.path.isfile(image_path):
+                    return None
+                image_data = image_path
+            return PDFImage(image_data, width=max_width, height=max_height, kind="proportional", hAlign="CENTER")
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Could not load bill branding image: %s", path)
+            return None
+
+    header_logo = branding_image(hotel_settings.logo_path if hotel_settings else None, 42*mm, 20*mm)
+    authorized_favicon = branding_image(hotel_settings.favicon_path if hotel_settings else None, 15*mm, 15*mm)
     output = BytesIO()
     doc = SimpleDocTemplate(output, pagesize=A4, rightMargin=14*mm, leftMargin=14*mm,
                             topMargin=14*mm, bottomMargin=14*mm)
@@ -117,7 +144,10 @@ def _build_bill_pdf(bill):
     styles.add(ParagraphStyle(name="HotelTitle", parent=styles["Title"], alignment=TA_CENTER, fontSize=18, leading=22))
     styles.add(ParagraphStyle(name="CenterSmall", parent=styles["Normal"], alignment=TA_CENTER, fontSize=9))
     styles.add(ParagraphStyle(name="RightSmall", parent=styles["Normal"], alignment=TA_RIGHT, fontSize=9))
-    story = [
+    story = []
+    if header_logo:
+        story.extend([header_logo, Spacer(1, 2*mm)])
+    story.extend([
         Paragraph(escape(bill.hotel_name or "HOTEL GRAND GARDEN"), styles["HotelTitle"]),
         Paragraph(escape(bill.business_name or "Family Restaurant &amp; Bar"), styles["CenterSmall"]),
         Paragraph(escape(bill.address or ""), styles["CenterSmall"]),
@@ -129,7 +159,7 @@ def _build_bill_pdf(bill):
         Paragraph(f"<b>Customer:</b> {escape(bill.customer_name or 'Guest')}", styles["Normal"]),
         Paragraph(f"<b>Type:</b> {escape(bill.source_label or '—')}", styles["Normal"]),
         Spacer(1, 4*mm),
-    ]
+    ])
     rows = [["Item", "Qty", "Rate (Rs.)", "Amount (Rs.)"]]
     if bill.order:
         for item in bill.order.items:
@@ -173,7 +203,14 @@ def _build_bill_pdf(bill):
         ("LINEABOVE", (0,-4), (-1,-4), .8, colors.black),
         ("PADDING", (0,0), (-1,-1), 5),
     ]))
-    story.extend([summary, Spacer(1, 12*mm), Paragraph("Thank you for visiting Hotel Grand Garden.", styles["CenterSmall"])])
+    story.extend([summary, Spacer(1, 12*mm)])
+    if authorized_favicon:
+        story.extend([authorized_favicon, Spacer(1, 1*mm)])
+    story.extend([
+        Paragraph("<b>Authorized Sign</b>", styles["CenterSmall"]),
+        Spacer(1, 2*mm),
+        Paragraph("Thank you for visiting Hotel Grand Garden.", styles["CenterSmall"])
+    ])
     def watermark(canvas, document):
         canvas.saveState()
         canvas.setFillColor(colors.Color(.82, .82, .82, alpha=.35))
