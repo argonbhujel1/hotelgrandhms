@@ -656,6 +656,9 @@ def _ensure_hms_schema():
         # Do NOT bulk-update all rooms — public-admin rooms must stay True
 
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255)",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS special_instructions TEXT",
+        "ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP",
+        "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP",
     ]
     for sql in patches:
         try:
