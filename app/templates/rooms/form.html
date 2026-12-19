@@ -26,6 +26,15 @@
           {% endfor %}
         </select>
       </div>
+      <div class="form-group">
+        <label>Room image</label>
+        <input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif">
+        {% if room and (room.image_url or room.image_path) %}
+        <div style="margin-top:.6rem">
+          <img src="{{ room.image_url or url_for('static', filename=room.image_path) }}" alt="Room {{ room.number }}" style="max-width:100%;max-height:180px;object-fit:cover;border-radius:10px">
+        </div>
+        {% endif %}
+      </div>
       <input type="hidden" name="room_type" value="{{ room.room_type if room else 'Standard' }}">
       <input type="hidden" name="price" value="{{ room.price if room else '0' }}">
       <p class="muted" style="font-size:.85rem">Website visibility is off by default. Public site rooms come from Public Admin only.</p>
