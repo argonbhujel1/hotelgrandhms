@@ -219,7 +219,7 @@ def build_html(
 
 
 
-def send_email(to_address: str, subject: str, html_body: str, text_fallback: str = "") -> bool:
+def send_email(to_address: str, subject: str, html_body: str, text_fallback: str = "", attachments=None) -> bool:
     if not to_address or "@" not in to_address:
         logger.info("Email skipped (no valid address): %s", subject)
         return False
@@ -240,13 +240,24 @@ def send_email(to_address: str, subject: str, html_body: str, text_fallback: str
     password = current_app.config.get("MAIL_PASSWORD")
     sender = current_app.config.get("MAIL_DEFAULT_SENDER") or username or "info@hotelgrand.com.np"
 
-    msg = MIMEMultipart("alternative")
+    from email.mime.base import MIMEBase
+    from email import encoders
+    msg = MIMEMultipart("mixed")
     msg["Subject"] = subject
     msg["From"] = f"Hotel Grand Garden <{sender}>"
     msg["To"] = to_address
+    alternatives = MIMEMultipart("alternative")
     if text_fallback:
-        msg.attach(MIMEText(text_fallback, "plain", "utf-8"))
-    msg.attach(MIMEText(html_body, "html", "utf-8"))
+        alternatives.attach(MIMEText(text_fallback, "plain", "utf-8"))
+    alternatives.attach(MIMEText(html_body, "html", "utf-8"))
+    msg.attach(alternatives)
+    for filename, content, mimetype in attachments or []:
+        maintype, subtype = (mimetype or "application/octet-stream").split("/", 1)
+        part = MIMEBase(maintype, subtype)
+        part.set_payload(content)
+        encoders.encode_base64(part)
+        part.add_header("Content-Disposition", "attachment", filename=filename)
+        msg.attach(part)
 
     try:
         with smtplib.SMTP(server, port, timeout=20) as smtp:
