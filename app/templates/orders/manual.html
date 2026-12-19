@@ -72,13 +72,21 @@
   function loadRoomGuest() {
     if (source.value !== "ROOM" || !room.value) return;
     guestName.value = ""; guestEmail.value = "";
-    guestStatus.textContent = "Checking current room guest";
-    fetch(roomCustomerUrl.replace(/0$/, room.value)).then(function (r) { return r.json(); }).then(function (d) {
-      if (d.found) { guestName.value = d.name || ""; guestEmail.value = d.email || ""; guestStatus.textContent = "Checked-in guest details loaded from booking."; }
-      else { guestStatus.textContent = "No checked-in booking found. Enter customer details manually."; }
-    }).catch(function () { guestStatus.textContent = "Could not load guest details. Enter manually."; });
+    guestStatus.textContent = "Checking room booking...";
+    fetch(roomCustomerUrl.replace(/0$/, room.value), { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw new Error("Guest lookup failed"); return r.json(); })
+      .then(function (d) {
+        if (d.found) {
+          guestName.value = d.name || "";
+          guestEmail.value = d.email || "";
+          guestStatus.textContent = "Guest loaded (" + (d.booking_status || "booked") + ").";
+        } else {
+          guestStatus.textContent = "No active booking found for this room. Enter details manually.";
+        }
+      })
+      .catch(function () { guestStatus.textContent = "Could not load booking details. Enter manually."; });
   }
-  source.addEventListener("change", syncSource);
+  source.addEventListener("change", function () { syncSource(); loadRoomGuest(); });
   room.addEventListener("change", loadRoomGuest);
   syncSource();
   loadRoomGuest();
