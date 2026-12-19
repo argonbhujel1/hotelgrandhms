@@ -48,11 +48,20 @@
     <div class="panel-body">
       <div class="form-group">
         <label>Source</label>
-        <select id="posSource" disabled>
-          <option value="COUNTER" selected>Counter (walk-in only)</option>
+        <select id="posSource">
+          <option value="COUNTER" selected>Counter</option>
+          <option value="ROOM">Room</option>
+          <option value="TABLE">Table</option>
         </select>
-        <input type="hidden" id="posSourceValue" value="COUNTER">
-        <p class="muted" style="font-size:.8rem;margin-top:.35rem">Room / table orders come from QR — they auto-add to the open room/table bill in Billing until you Print bill.</p>
+        <div id="roomSelect" style="display:none;margin-top:.5rem">
+          <label for="posRoom">Room</label>
+          <select id="posRoom"><option value="">Select room</option>{% for r in rooms %}<option value="{{ r.id }}">{{ r.number }} · {{ r.room_type }}</option>{% endfor %}</select>
+        </div>
+        <div id="tableSelect" style="display:none;margin-top:.5rem">
+          <label for="posTable">Table</label>
+          <select id="posTable"><option value="">Select table</option>{% for t in tables %}<option value="{{ t.id }}">{{ t.number }}</option>{% endfor %}</select>
+        </div>
+        <p class="muted" style="font-size:.8rem;margin-top:.35rem">Room orders are added to that room’s open folio.</p>
       </div>
       <div id="folioBanner" style="display:none;background:#fff8e6;border:1px solid var(--gold);border-radius:8px;padding:.65rem;margin-bottom:.75rem;font-size:.85rem"></div>
       <div class="form-group"><label>Customer name</label><input id="posCustomer" placeholder="Name"></div>
@@ -108,6 +117,7 @@
     || "";
   var URL_CHECKOUT = {{ url_for('pos.checkout')|tojson }};
   var URL_FOLIO = {{ url_for('pos.folio_info')|tojson }};
+  var URL_ROOM_GUEST = {{ url_for("orders.room_customer", room_id=0)|tojson }};
   var URL_CLOSE = {{ url_for('pos.close_folio')|tojson }};
   var URL_BILL_PRINT = {{ url_for('billing.print_bill', bill_id=0)|tojson }};
 
@@ -230,6 +240,7 @@
     var s = $("posSource").value;
     $("roomSelect").style.display = s === "ROOM" ? "block" : "none";
     $("tableSelect").style.display = s === "TABLE" ? "block" : "none";
+    if (s === "ROOM") loadRoomGuest();
     // Counter: only complete sale. Room/Table: also "keep open"
     $("btnAddOpen").style.display = s === "COUNTER" ? "none" : "block";
     if (s === "COUNTER") {
@@ -271,7 +282,15 @@
   }
 
   if ($("posSource")) $("posSource").addEventListener("change", updateSourceUI);
-  if ($("posRoom")) $("posRoom").addEventListener("change", loadFolio);
+  function loadRoomGuest() {
+    var roomId = $("posRoom") && $("posRoom").value;
+    if ($("posSource").value !== "ROOM" || !roomId) return;
+    fetch(URL_ROOM_GUEST.replace(/0$/, roomId)).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.found) { $("posCustomer").value = d.name || ""; $("posEmail").value = d.email || ""; }
+    }).catch(function () {});
+    loadFolio();
+  }
+  if ($("posRoom")) $("posRoom").addEventListener("change", loadRoomGuest);
   if ($("posTable")) $("posTable").addEventListener("change", loadFolio);
 
   function doCheckout(closeBill) {
@@ -283,12 +302,16 @@
       alert("Please select food/drinks from the left first.");
       return;
     }
-    var s = "COUNTER";
+    var s = $("posSource").value;
+    var roomId = s === "ROOM" ? $("posRoom").value : null;
+    var tableId = s === "TABLE" ? $("posTable").value : null;
+    if (s === "ROOM" && !roomId) { alert("Please select a room."); return; }
+    if (s === "TABLE" && !tableId) { alert("Please select a table."); return; }
     var emailVal = ($("posEmail") && $("posEmail").value || "").trim();
     var body = {
       source: s,
-      room_id: null,
-      table_id: null,
+      room_id: roomId,
+      table_id: tableId,
       customer_name: $("posCustomer").value || null,
       customer_email: $("posEmail").value || null,
       discount: $("posDiscount").value || 0,
