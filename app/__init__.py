@@ -412,7 +412,7 @@ def create_app(config_name=None):
             except Exception:
                 pass
     
-        @flask_app.teardown_appcontext
+    @flask_app.teardown_appcontext
     def _shutdown_session(exception=None):
         try:
             db.session.remove()
