@@ -14,7 +14,10 @@ def permission_required(*perm_codes):
             if not current_user.is_active:
                 flash("Your account is disabled.", "danger")
                 return redirect(url_for("auth.logout"))
-            if not current_user.has_any_permission(*perm_codes):
+            # Super Admin always has full operational access, even if legacy
+            # role_permissions rows were not seeded in an existing database.
+            role_code = getattr(current_user, "role_code", None)
+            if role_code != "super_admin" and not current_user.has_any_permission(*perm_codes):
                 abort(403)
             return f(*args, **kwargs)
         return wrapped

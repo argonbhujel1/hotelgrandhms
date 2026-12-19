@@ -8,20 +8,20 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="form-grid">
         <div class="form-group"><label>Source</label>
-          <select name="source" id="manSource" onchange="var s=this.value;document.getElementById('manRoom').style.display=s==='ROOM'?'block':'none';document.getElementById('manTable').style.display=s==='TABLE'?'block':'none';">
+          <select name="source" id="manSource">
             <option value="COUNTER">Counter</option>
             <option value="ROOM">Room</option>
             <option value="TABLE">Table</option>
           </select>
         </div>
         <div class="form-group" id="manRoom" style="display:none"><label>Room</label>
-          <select name="room_id">{% for r in rooms %}<option value="{{ r.id }}">{{ r.number }}</option>{% endfor %}</select>
+          <select name="room_id" id="manRoomSelect" disabled>{% for r in rooms %}<option value="{{ r.id }}">{{ r.number }}</option>{% endfor %}</select>
         </div>
         <div class="form-group" id="manTable" style="display:none"><label>Table</label>
-          <select name="table_id">{% for t in tables %}<option value="{{ t.id }}">{{ t.number }}</option>{% endfor %}</select>
+          <select name="table_id" id="manTableSelect" disabled>{% for t in tables %}<option value="{{ t.id }}">{{ t.number }}</option>{% endfor %}</select>
         </div>
         <div class="form-group"><label>Customer name</label><input name="customer_name"></div>
-        <div class="form-group"><label>Customer email *</label><input name="customer_email" type="email" required placeholder="guest@gmail.com"></div>
+        <div class="form-group"><label>Customer email (optional)</label><input name="customer_email" type="email" placeholder="guest@gmail.com"></div>
       </div>
       <div class="form-group"><label>Notes</label><textarea name="notes" rows="2"></textarea></div>
       <h3 style="margin:1rem 0 .5rem;font-size:1rem">Items</h3>
@@ -41,4 +41,25 @@
     </form>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var source = document.getElementById("manSource");
+  var roomWrap = document.getElementById("manRoom");
+  var tableWrap = document.getElementById("manTable");
+  var room = document.getElementById("manRoomSelect");
+  var table = document.getElementById("manTableSelect");
+  function syncSource() {
+    var value = source.value;
+    roomWrap.style.display = value === "ROOM" ? "block" : "none";
+    tableWrap.style.display = value === "TABLE" ? "block" : "none";
+    room.disabled = value !== "ROOM";
+    table.disabled = value !== "TABLE";
+  }
+  source.addEventListener("change", syncSource);
+  syncSource();
+})();
+</script>
 {% endblock %}
