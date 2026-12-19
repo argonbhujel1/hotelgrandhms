@@ -672,7 +672,11 @@ def _ensure_default_admin():
     """Create the first-login admin only when the account does not already exist."""
     from app.models.user import User, Role
     from werkzeug.security import generate_password_hash
-    if User.query.filter_by(username="admin").first():
+    existing = User.query.filter_by(username="admin").first()
+    if existing:
+        if existing.last_login_at is None and not existing.must_change_credentials:
+            existing.must_change_credentials = True
+            db.session.commit()
         return
     role = Role.query.filter_by(code="super_admin").first()
     if not role:
