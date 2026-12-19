@@ -14,6 +14,15 @@ from decimal import Decimal
 pos_bp = Blueprint("pos", __name__)
 
 
+@pos_bp.route("/room-customer/<int:room_id>")
+@login_required
+@permission_required("pos.open")
+def room_customer(room_id):
+    booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+    if not booking:
+        return jsonify({"ok": True, "found": False})
+    return jsonify({"ok": True, "found": True, "name": booking.guest_name or "", "email": booking.email or booking.guest_email or "", "phone": booking.phone or booking.guest_phone or ""})
+
 @pos_bp.route("/")
 @login_required
 @permission_required("pos.open")
