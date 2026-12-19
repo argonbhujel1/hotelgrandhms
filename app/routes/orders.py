@@ -72,24 +72,28 @@ def set_status(oid):
 @login_required
 @permission_required("orders.accept")
 def manual_add():
-    """Manual order entry — email required; order goes straight onto open folio (billing)."""
+    """Manual order entry — customer email is optional; order goes onto an open folio."""
     categories = MenuCategory.query.filter_by(is_active=True).order_by(MenuCategory.sort_order).all()
     items = MenuItem.query.filter_by(is_active=True, is_available=True).all()
     rooms = Room.query.filter_by(is_active=True).order_by(Room.number).all()
     tables = RestaurantTable.query.filter_by(is_active=True).order_by(RestaurantTable.number).all()
     if request.method == "POST":
         source = (request.form.get("source") or "COUNTER").upper()
+        if source not in ("COUNTER", "ROOM", "TABLE"):
+            source = "COUNTER"
         room_id = request.form.get("room_id") or None
         table_id = request.form.get("table_id") or None
-        if room_id:
-            room_id = int(room_id)
-            source = "ROOM"
-        if table_id:
-            table_id = int(table_id)
-            source = "TABLE"
+        room_id = int(room_id) if source == "ROOM" and room_id else None
+        table_id = int(table_id) if source == "TABLE" and table_id else None
+        if source == "ROOM" and not room_id:
+            flash("Please select a room.", "danger")
+            return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
+        if source == "TABLE" and not table_id:
+            flash("Please select a table.", "danger")
+            return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
         email = (request.form.get("customer_email") or "").strip()
-        if not email or "@" not in email:
-            flash("Customer email is required (Gmail/any email).", "danger")
+        if email and "@" not in email:
+            flash("Please enter a valid customer email or leave it blank.", "danger")
             return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
         item_ids = request.form.getlist("item_id")
         qtys = request.form.getlist("qty")
@@ -115,7 +119,7 @@ def manual_add():
                 room_id=room_id,
                 table_id=table_id,
                 customer_name=request.form.get("customer_name"),
-                customer_email=email,
+                customer_email=email or None,
                 special_instructions=request.form.get("notes"),
                 created_by_id=current_user.id,
                 folio_id=folio.id,
