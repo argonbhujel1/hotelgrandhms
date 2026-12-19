@@ -20,7 +20,7 @@
       <tbody>
       {% for i in items %}
         <tr>
-          <td>{% if i.image_path %}<img src="{{ url_for('static', filename=i.image_path) }}" style="height:36px;width:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:.4rem">{% endif %}<strong>{{ i.name }}</strong></td>
+          <td>{% if i.image_url or i.image_path %}<img src="{{ i.image_url or url_for('static', filename=i.image_path) }}" style="height:36px;width:36px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:.4rem">{% endif %}<strong>{{ i.name }}</strong></td>
           <td>{{ i.category.name if i.category else '—' }}</td>
           <td>Rs. {{ i.price }}</td>
           <td>{% if i.prep_time_minutes %}{{ i.prep_time_minutes }}m{% else %}—{% endif %}</td>
