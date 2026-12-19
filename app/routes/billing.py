@@ -239,7 +239,9 @@ def print_bill(bill_id):
         import logging
         logging.getLogger(__name__).exception("Could not email bill %s", bill.bill_number)
         flash("Bill print opened, but customer email failed. Check HMS mail settings/logs.", "warning")
-    return render_template("billing/print.html", bill=bill, reprint=False)
+    from app.models.settings import BusinessSettings
+    hotel_settings = BusinessSettings.get_settings()
+    return render_template("billing/print.html", bill=bill, reprint=False, hotel_settings=hotel_settings)
 
 
 @billing_bp.route("/<int:bill_id>/reprint")
@@ -251,7 +253,9 @@ def reprint_bill(bill_id):
         flash("Bill not found.", "danger")
         return redirect(url_for("billing.list_bills"))
     log_activity("bill_reprint", module="billing", record_id=bill.id)
-    return render_template("billing/print.html", bill=bill, reprint=True)
+    from app.models.settings import BusinessSettings
+    hotel_settings = BusinessSettings.get_settings()
+    return render_template("billing/print.html", bill=bill, reprint=True, hotel_settings=hotel_settings)
 
 
 @billing_bp.route("/from-order/<int:order_id>", methods=["POST"])
