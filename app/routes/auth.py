@@ -64,6 +64,9 @@ def login():
         session["staff_session_token"] = token
 
         log_activity("login", module="auth")
+        if getattr(user, "must_change_credentials", False):
+            flash("For security, update your username and password before continuing.", "warning")
+            return redirect(url_for("auth.change_password"))
         next_url = request.args.get("next") or url_for("dashboard.index")
         return redirect(next_url)
 
@@ -91,18 +94,26 @@ def logout():
 def change_password():
     if request.method == "POST":
         current = request.form.get("current_password") or ""
+        username = (request.form.get("new_username") or "").strip()
         new = request.form.get("new_password") or ""
         confirm = request.form.get("confirm_password") or ""
+        taken = User.query.filter(User.username == username, User.id != current_user.id).first() if username else None
         if not check_password_hash(current_user.password_hash, current):
             flash("Current password is incorrect.", "danger")
-        elif len(new) < 6:
-            flash("New password must be at least 6 characters.", "danger")
+        elif len(username) < 3 or len(username) > 80:
+            flash("Username must be between 3 and 80 characters.", "danger")
+        elif taken:
+            flash("That username is already in use.", "danger")
+        elif len(new) < 8:
+            flash("New password must be at least 8 characters.", "danger")
         elif new != confirm:
             flash("Passwords do not match.", "danger")
         else:
+            current_user.username = username
             current_user.password_hash = generate_password_hash(new)
+            current_user.must_change_credentials = False
             db.session.commit()
-            log_activity("password_change", module="auth")
-            flash("Password updated.", "success")
+            log_activity("credentials_change", module="auth")
+            flash("Username and password updated successfully.", "success")
             return redirect(url_for("dashboard.index"))
     return render_template("auth/change_password.html")
