@@ -135,7 +135,7 @@ def manual_add():
                 items_data=items_data,
                 room_id=room_id,
                 table_id=table_id,
-                customer_name=request.form.get("customer_name"),
+                customer_name=customer_name,
                 customer_email=email or None,
                 special_instructions=request.form.get("notes"),
                 created_by_id=current_user.id,
