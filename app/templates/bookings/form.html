@@ -49,7 +49,7 @@
 
 {% block scripts %}
 <script>
-(function(){
+(function () {
   var room = document.getElementById("room_id");
   var roomClass = document.getElementById("room_type");
   var discountEl = document.getElementById("weekend_discount");
@@ -59,6 +59,37 @@
   var nightsEl = document.getElementById("nights_display");
   var hint = document.getElementById("calc-hint");
   var api = {{ url_for("bookings.available_rooms_api")|tojson }};
+  var initialRooms = Array.prototype.map.call(room.options, function (o) {
+    return {id:o.value, number:o.textContent, room_type:o.getAttribute("data-room-type") || "", price:parseFloat(o.getAttribute("data-price") || "0") || 0};
+  }).filter(function (r) { return !!r.id; });
+  var currentRooms = initialRooms.slice();
+
+  function renderRooms(list) {
+    var wanted = roomClass.value;
+    var filtered = list.filter(function (r) { return !!wanted && r.room_type === wanted; });
+    var old = room.value;
+    room.innerHTML = "";
+    filtered.forEach(function (r) {
+      var o = document.createElement("option");
+      o.value = r.id;
+      o.setAttribute("data-price", r.price);
+      o.setAttribute("data-room-type", r.room_type);
+      o.textContent = r.number + " — Rs. " + r.price;
+      room.appendChild(o);
+    });
+    if (!filtered.length) {
+      var empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = wanted ? "No available rooms in this class for selected dates" : "Select a room class first";
+      room.appendChild(empty);
+    } else if (filtered.some(function (r) { return String(r.id) === String(old); })) {
+      room.value = old;
+    } else {
+      room.selectedIndex = 0;
+    }
+    room.disabled = !filtered.length;
+    calc();
+  }
 
   function calc() {
     if (!room || !ci || !co || !ci.value || !co.value) return;
@@ -66,74 +97,70 @@
     var price = parseFloat(opt && opt.getAttribute("data-price") || "0") || 0;
     var a = new Date(ci.value.slice(0, 10) + "T00:00:00");
     var b = new Date(co.value.slice(0, 10) + "T00:00:00");
-    var ms = b - a;
-    if (ms <= 0) { nightsEl.value = "Invalid"; total.value = 0; return; }
-    var nights = Math.round(ms / (24 * 60 * 60 * 1000));
+    var nights = Math.round((b - a) / 86400000);
+    if (nights <= 0) {
+      nightsEl.value = "Invalid";
+      total.value = "0.00";
+      discountEl.value = "Rs. 0";
+      return;
+    }
     nightsEl.value = nights + " night(s)";
-    var start = new Date(ci.value.slice(0, 10) + "T00:00:00");
     var weekendNights = 0;
     for (var i = 0; i < nights; i++) {
-      var night = new Date(start);
-      night.setDate(start.getDate() + i);
+      var night = new Date(a);
+      night.setDate(a.getDate() + i);
       if (night.getDay() === 5 || night.getDay() === 6) weekendNights++;
     }
     var discount = weekendNights * 200;
-    var roomCharge = Math.round(price * nights * 100) / 100;
-    var t = Math.max(0, roomCharge - discount);
-    total.value = t.toFixed(2);
-    if (discountEl) discountEl.value = "Rs. " + discount.toLocaleString() + " (" + weekendNights + " Fri/Sat night(s))";
-    if (hint) hint.textContent = "Room charge Rs. " + roomCharge.toLocaleString() + " − weekend discount Rs. " + discount.toLocaleString() + " = Rs. " + t.toLocaleString();
+    var charge = price * nights;
+    total.value = Math.max(0, charge - discount).toFixed(2);
+    discountEl.value = "Rs. " + discount.toLocaleString() + " (" + weekendNights + " Fri/Sat night(s))";
+    if (hint) hint.textContent = "Room charge Rs. " + charge.toLocaleString() + " − weekend discount Rs. " + discount.toLocaleString() + " = Rs. " + total.value;
   }
 
-  function filterRoomsByClass() {
-    if (!room || !roomClass) return;
-    var wanted = roomClass.value;
-    var firstVisible = null;
-    Array.prototype.forEach.call(room.options, function (o) {
-      var visible = !!o.value && (!wanted || o.getAttribute("data-room-type") === wanted);
-      o.hidden = !visible;
-      if (visible && !firstVisible) firstVisible = o;
-    });
-    if (firstVisible && (!room.selectedOptions.length || room.selectedOptions[0].hidden)) room.value = firstVisible.value;
-    if (room.options.length && (!room.value || room.options[room.selectedIndex].hidden)) room.value = firstVisible ? firstVisible.value : "";
+  function validDates() {
+    return ci.value && co.value && co.value.slice(0, 10) > ci.value.slice(0, 10);
   }
 
   function reloadRooms() {
-    if (!ci.value || !co.value) return;
-    var classQuery = roomClass && roomClass.value ? "&room_type=" + encodeURIComponent(roomClass.value) : "";
-    fetch(api + "?check_in=" + encodeURIComponent(ci.value) + "&check_out=" + encodeURIComponent(co.value) + classQuery)
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        var cur = room.value;
-        room.innerHTML = "";
-        (d.rooms || []).forEach(function (r) {
-          var o = document.createElement("option");
-          o.value = r.id;
-          o.setAttribute("data-price", r.price);
-          o.setAttribute("data-room-type", r.room_type);
-          o.textContent = r.number + " — Rs. " + r.price;
-          room.appendChild(o);
-        });
-        if (!room.options.length) {
-          var o = document.createElement("option");
-          o.value = "";
-          o.textContent = "No rooms free (already booked on website/HMS)";
-          room.appendChild(o);
-        } else if (cur) {
-          room.value = cur;
-        }
-        filterRoomsByClass();
-        calc();
+    if (!roomClass.value) {
+      renderRooms([]);
+      return;
+    }
+    if (!validDates()) {
+      renderRooms(initialRooms);
+      return;
+    }
+    room.disabled = true;
+    if (hint) hint.textContent = "Checking availability for " + roomClass.value + "…";
+    fetch(api + "?check_in=" + encodeURIComponent(ci.value) + "&check_out=" + encodeURIComponent(co.value) + "&room_type=" + encodeURIComponent(roomClass.value), {credentials:"same-origin", headers:{"Accept":"application/json"}})
+      .then(function (response) {
+        if (!response.ok) throw new Error("Availability check failed (" + response.status + ")");
+        return response.json();
       })
-      .catch(function () {});
+      .then(function (data) {
+        currentRooms = (data.rooms || []).map(function (r) {
+          return {id:r.id, number:r.number, room_type:r.room_type, price:r.price};
+        });
+        renderRooms(currentRooms);
+        if (hint && !currentRooms.length) hint.textContent = "No rooms available in this class for these dates.";
+      })
+      .catch(function (error) {
+        room.disabled = true;
+        room.innerHTML = "";
+        var o = document.createElement("option");
+        o.value = "";
+        o.textContent = "Unable to check availability — retry by changing dates";
+        room.appendChild(o);
+        if (hint) hint.textContent = error.message;
+      });
   }
 
-  if (room) room.addEventListener("change", calc);
-  if (roomClass) roomClass.addEventListener("change", function () { reloadRooms(); filterRoomsByClass(); calc(); });
-  if (ci) { ci.addEventListener("change", function () { reloadRooms(); calc(); }); }
-  if (co) { co.addEventListener("change", function () { reloadRooms(); calc(); }); }
-  filterRoomsByClass();
-  calc();
+  roomClass.addEventListener("change", reloadRooms);
+  room.addEventListener("change", calc);
+  ci.addEventListener("change", reloadRooms);
+  co.addEventListener("change", reloadRooms);
+  renderRooms([]);
 })();
 </script>
 {% endblock %}
