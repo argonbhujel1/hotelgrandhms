@@ -104,6 +104,7 @@ def manual_add():
             return render_template("orders/manual.html", categories=categories, items=items, rooms=rooms, tables=tables)
         customer_name = (request.form.get("customer_name") or "").strip()
         email = (request.form.get("customer_email") or "").strip()
+        active_booking = None
         if source == "ROOM" and room_id:
             active_booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
             if active_booking:
@@ -129,7 +130,21 @@ def manual_add():
                 table_id=table_id,
                 customer_name=customer_name,
                 user_id=current_user.id,
+                booking_id=active_booking.id if active_booking else None,
+                check_in_date=(active_booking.check_in.date() if active_booking and active_booking.check_in and hasattr(active_booking.check_in, "date") else (active_booking.check_in if active_booking else None)),
+                check_out_date=(active_booking.check_out.date() if active_booking and active_booking.check_out and hasattr(active_booking.check_out, "date") else (active_booking.check_out if active_booking else None)),
             )
+            if active_booking and source == "ROOM":
+                # Keep manually-added room orders attached to the guest's existing stay folio.
+                if not getattr(folio, "booking_id", None):
+                    folio.booking_id = active_booking.id
+                if not getattr(folio, "check_in_date", None) and active_booking.check_in:
+                    folio.check_in_date = active_booking.check_in.date() if hasattr(active_booking.check_in, "date") else active_booking.check_in
+                if not getattr(folio, "room_rate", None):
+                    selected_room = db.session.get(Room, room_id)
+                    if selected_room:
+                        folio.room_rate = selected_room.price or 0
+                db.session.flush()
             order = create_order(
                 source=source,
                 items_data=items_data,
