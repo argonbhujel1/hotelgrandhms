@@ -176,7 +176,7 @@ def checkout():
             items_data=items_data,
             room_id=room_id,
             table_id=table_id,
-            customer_name=data.get("customer_name"),
+            customer_name=customer_name,
             customer_email=customer_email or None,
             special_instructions=data.get("notes"),
             discount=Decimal(str(data.get("discount") or 0)),
