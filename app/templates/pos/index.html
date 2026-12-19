@@ -56,7 +56,7 @@
       </div>
       <div id="folioBanner" style="display:none;background:#fff8e6;border:1px solid var(--gold);border-radius:8px;padding:.65rem;margin-bottom:.75rem;font-size:.85rem"></div>
       <div class="form-group"><label>Customer name</label><input id="posCustomer" placeholder="Name"></div>
-      <div class="form-group" id="posEmailWrap"><label>Customer email <span id="emailReqHint">(required for counter)</span></label><input id="posEmail" type="email" placeholder="guest@email.com"></div>
+      <div class="form-group" id="posEmailWrap"><label>Customer email <span id="emailReqHint">(optional — receipt email)</span></label><input id="posEmail" type="email" placeholder="guest@email.com"></div>
 
       <div style="font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:.35rem">ITEMS IN CART</div>
       <div id="cartLines" style="max-height:200px;overflow-y:auto;min-height:48px;margin-bottom:.5rem"></div>
@@ -212,7 +212,7 @@
     if (emailWrap) {
       if ($("posSource").value === "COUNTER") {
         emailWrap.style.display = "";
-        if (emailHint) emailHint.textContent = "(required for counter)";
+        if (emailHint) emailHint.textContent = "(optional — receipt email)";
       } else {
         emailWrap.style.display = "none";
         if (emailHint) emailHint.textContent = "(from QR order)";
@@ -277,12 +277,6 @@
     }
     var s = "COUNTER";
     var emailVal = ($("posEmail") && $("posEmail").value || "").trim();
-    if (s === "COUNTER" && !emailVal) {
-      alert("Customer email is required for counter (bill will be emailed).");
-      if ($("posEmail")) $("posEmail").focus();
-      return;
-    }
-
     var body = {
       source: s,
       room_id: null,
