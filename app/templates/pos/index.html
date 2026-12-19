@@ -227,15 +227,8 @@
   function updateSourceUI() {
     var emailWrap = $("posEmailWrap");
     var emailHint = $("emailReqHint");
-    if (emailWrap) {
-      if ($("posSource").value === "COUNTER") {
-        emailWrap.style.display = "";
-        if (emailHint) emailHint.textContent = "(optional — receipt email)";
-      } else {
-        emailWrap.style.display = "none";
-        if (emailHint) emailHint.textContent = "(from QR order)";
-      }
-    }
+    if (emailWrap) emailWrap.style.display = "";
+    if (emailHint) emailHint.textContent = $("posSource").value === "ROOM" ? "(from current room booking)" : "(optional — receipt email)";
 
     var s = $("posSource").value;
     $("roomSelect").style.display = s === "ROOM" ? "block" : "none";
