@@ -69,14 +69,38 @@ def set_status(oid):
         flash(str(e), "danger")
     return redirect(request.referrer or url_for("orders.list_orders"))
 
+def _booking_for_room(room):
+    """Find the current/next active guest booking for an HMS room."""
+    active_statuses = ("checked_in", "confirmed", "booked", "reserved", "pending")
+    candidates = Booking.query.filter(
+        func.lower(Booking.status).in_(active_statuses),
+        ((Booking.room_id == room.id) | (func.lower(func.trim(Booking.room_number)) == str(room.number).strip().lower()))
+    ).order_by(Booking.check_in.desc(), Booking.id.desc()).all()
+    if not candidates:
+        return None
+    # Prefer an actual checked-in guest, then a confirmed/booked reservation.
+    priority = {"checked_in": 0, "confirmed": 1, "booked": 2, "reserved": 3, "pending": 4}
+    return min(candidates, key=lambda b: (priority.get((b.status or "").lower(), 9), -(b.id or 0)))
+
+
 @orders_bp.route("/room-customer/<int:room_id>")
 @login_required
 @permission_required("orders.accept")
 def room_customer(room_id):
-    booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+    room = db.session.get(Room, room_id)
+    if not room:
+        return jsonify({"ok": False, "found": False, "message": "Room not found"}), 404
+    booking = _booking_for_room(room)
     if not booking:
         return jsonify({"ok": True, "found": False})
-    return jsonify({"ok": True, "found": True, "name": booking.guest_name or "", "email": booking.email or booking.guest_email or "", "phone": booking.phone or booking.guest_phone or ""})
+    return jsonify({
+        "ok": True,
+        "found": True,
+        "name": booking.guest_name or "",
+        "email": booking.email or booking.guest_email or "",
+        "phone": booking.phone or booking.guest_phone or "",
+        "booking_status": booking.status or "",
+    })
 
 
 @orders_bp.route("/manual", methods=["GET", "POST"])
@@ -106,7 +130,8 @@ def manual_add():
         email = (request.form.get("customer_email") or "").strip()
         active_booking = None
         if source == "ROOM" and room_id:
-            active_booking = Booking.query.filter_by(room_id=room_id, status="checked_in").order_by(Booking.check_in.desc(), Booking.id.desc()).first()
+            selected_room = db.session.get(Room, room_id)
+            active_booking = _booking_for_room(selected_room) if selected_room else None
             if active_booking:
                 customer_name = active_booking.guest_name or customer_name
                 email = active_booking.email or active_booking.guest_email or email
