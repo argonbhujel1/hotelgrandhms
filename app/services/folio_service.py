@@ -106,9 +106,19 @@ def ensure_room_nights(folio, user_id=None):
         return
     today = date.today()
     last = folio.last_rent_charged_date or folio.check_in_date
-    # Charge for each calendar day after last charged through today
+    # Never charge the checkout date itself for a booking-linked folio.
+    stay_end = None
+    if getattr(folio, "booking_id", None):
+        try:
+            from app.models.booking import Booking
+            booking = db.session.get(Booking, folio.booking_id)
+            if booking and booking.check_out:
+                stay_end = booking.check_out.date() if hasattr(booking.check_out, "date") else booking.check_out
+        except Exception:
+            stay_end = None
+    # Charge for each calendar night after last charged, up to today and before checkout.
     d = last + timedelta(days=1)
-    while d <= today:
+    while d <= today and (stay_end is None or d < stay_end):
         exists = FolioCharge.query.filter_by(
             folio_id=folio.id, charge_type="room_rent", charge_date=d
         ).first()
