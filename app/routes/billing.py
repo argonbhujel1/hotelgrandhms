@@ -9,6 +9,8 @@ from app.services.folio_service import close_folio_and_bill, ensure_room_nights
 from app.utils.decorators import permission_required
 from app.utils.audit import log_activity
 from decimal import Decimal
+from io import BytesIO
+from xml.sax.saxutils import escape
 
 billing_bp = Blueprint("billing", __name__)
 
@@ -95,6 +97,91 @@ def view_bill(bill_id):
     return render_template("billing/view.html", bill=bill, reprint=False)
 
 
+def _build_bill_pdf(bill):
+    """Create a compact A4 PDF copy of the bill for the guest email."""
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    output = BytesIO()
+    doc = SimpleDocTemplate(output, pagesize=A4, rightMargin=14*mm, leftMargin=14*mm,
+                            topMargin=14*mm, bottomMargin=14*mm)
+    styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="HotelTitle", parent=styles["Title"], alignment=TA_CENTER, fontSize=18, leading=22))
+    styles.add(ParagraphStyle(name="CenterSmall", parent=styles["Normal"], alignment=TA_CENTER, fontSize=9))
+    styles.add(ParagraphStyle(name="RightSmall", parent=styles["Normal"], alignment=TA_RIGHT, fontSize=9))
+    story = [
+        Paragraph(escape(bill.hotel_name or "HOTEL GRAND GARDEN"), styles["HotelTitle"]),
+        Paragraph(escape(bill.business_name or "Family Restaurant &amp; Bar"), styles["CenterSmall"]),
+        Paragraph(escape(bill.address or ""), styles["CenterSmall"]),
+        Paragraph(f"PAN: {escape(bill.pan or '—')} &nbsp; VAT: {escape(bill.vat_number or '—')}", styles["CenterSmall"]),
+        Paragraph(escape(bill.phone or ""), styles["CenterSmall"]),
+        Spacer(1, 8*mm),
+        Paragraph(f"<b>Bill No:</b> {escape(bill.bill_number)}", styles["Normal"]),
+        Paragraph(f"<b>Date:</b> {bill.created_at.strftime('%d/%m/%Y %H:%M') if bill.created_at else '—'}", styles["Normal"]),
+        Paragraph(f"<b>Customer:</b> {escape(bill.customer_name or 'Guest')}", styles["Normal"]),
+        Paragraph(f"<b>Type:</b> {escape(bill.source_label or '—')}", styles["Normal"]),
+        Spacer(1, 4*mm),
+    ]
+    rows = [["Item", "Qty", "Rate (Rs.)", "Amount (Rs.)"]]
+    if bill.order:
+        for item in bill.order.items:
+            rows.append([escape(str(item.item_name)), str(item.quantity), str(item.unit_price), str(item.line_total)])
+    if bill.folio:
+        for charge in bill.folio.charges:
+            rows.append([escape(str(charge.description or "Charge")), "1", str(charge.amount), str(charge.amount)])
+        for order in bill.folio.orders:
+            if order.status == "CANCELLED" or (bill.order and order.id == bill.order.id):
+                continue
+            for item in order.items:
+                rows.append([escape(str(item.item_name)), str(item.quantity), str(item.unit_price), str(item.line_total)])
+    if len(rows) == 1:
+        rows.append(["Bill total", "1", str(bill.total), str(bill.total)])
+    table = Table(rows, colWidths=[91*mm, 18*mm, 35*mm, 38*mm], repeatRows=1)
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0,0), (-1,0), colors.HexColor("#202020")),
+        ("TEXTCOLOR", (0,0), (-1,0), colors.white),
+        ("FONTNAME", (0,0), (-1,0), "Helvetica-Bold"),
+        ("GRID", (0,0), (-1,-1), .35, colors.HexColor("#bbbbbb")),
+        ("ALIGN", (1,1), (-1,-1), "RIGHT"),
+        ("FONTSIZE", (0,0), (-1,-1), 9),
+        ("PADDING", (0,0), (-1,-1), 6),
+    ]))
+    story.extend([table, Spacer(1, 6*mm)])
+    totals = [
+        ["Subtotal (VAT Incl.)", f"Rs. {bill.subtotal}"],
+        ["Discount", f"Rs. {bill.discount}"],
+        ["Before VAT", f"Rs. {bill.price_before_vat}"],
+        [f"VAT Included ({bill.vat_rate}%)", f"Rs. {bill.vat_amount}"],
+        ["TOTAL", f"Rs. {bill.total}"],
+        ["Payment", str(bill.payment_method or "—")],
+        ["Received", f"Rs. {bill.amount_received}"],
+        ["Change", f"Rs. {bill.change_amount}"],
+    ]
+    summary = Table(totals, colWidths=[130*mm, 52*mm], hAlign="RIGHT")
+    summary.setStyle(TableStyle([
+        ("ALIGN", (1,0), (1,-1), "RIGHT"),
+        ("FONTNAME", (0,-4), (-1,-4), "Helvetica-Bold"),
+        ("FONTSIZE", (0,0), (-1,-1), 9),
+        ("LINEABOVE", (0,-4), (-1,-4), .8, colors.black),
+        ("PADDING", (0,0), (-1,-1), 5),
+    ]))
+    story.extend([summary, Spacer(1, 12*mm), Paragraph("Thank you for visiting Hotel Grand Garden.", styles["CenterSmall"])])
+    def watermark(canvas, document):
+        canvas.saveState()
+        canvas.setFillColor(colors.Color(.82, .82, .82, alpha=.35))
+        canvas.setFont("Helvetica-Bold", 42)
+        canvas.translate(A4[0]/2, A4[1]/2)
+        canvas.rotate(32)
+        canvas.drawCentredString(0, 0, "HOTEL GRAND")
+        canvas.restoreState()
+    doc.build(story, onFirstPage=watermark, onLaterPages=watermark)
+    return output.getvalue()
+
+
 @billing_bp.route("/<int:bill_id>/print")
 @login_required
 @permission_required("billing.print")
@@ -104,28 +191,50 @@ def print_bill(bill_id):
         flash("Bill not found.", "danger")
         return redirect(url_for("billing.list_bills"))
     log_activity("bill_print", module="billing", record_id=bill.id)
-    # Email bill on print / create flow
+    # Send the actual A4 PDF receipt to this guest only when a customer email exists.
     try:
-        from app.services.email_service import send_email, get_admin_emails
-        html = (
-            f"<p>Bill <strong>{bill.bill_number}</strong></p>"
-            f"<p>Customer: {bill.customer_name or '—'}<br>Total: <strong>Rs. {bill.total}</strong><br>"
-            f"Payment: {bill.payment_method or '—'}</p>"
-            f"<p>Printed from HMS.</p>"
-        )
-        for email in get_admin_emails() or []:
-            send_email(email, f"Bill {bill.bill_number} (print)", html, f"Bill {bill.bill_number}")
-        # customer email if stored on related order
-        cust = None
-        if bill.order_id:
-            from app.models.order import Order
-            o = db.session.get(Order, bill.order_id)
-            if o:
-                cust = getattr(o, "customer_email", None)
-        if cust:
-            send_email(cust, f"Your bill {bill.bill_number} · Hotel Grand", html, f"Bill {bill.bill_number}")
+        customer_email = None
+        customer_name = bill.customer_name or "Guest"
+        if bill.order:
+            customer_email = getattr(bill.order, "customer_email", None)
+            customer_name = customer_name or getattr(bill.order, "customer_name", None) or "Guest"
+        if not customer_email and bill.folio:
+            booking = getattr(bill.folio, "booking", None)
+            if booking:
+                customer_email = getattr(booking, "email", None) or getattr(booking, "guest_email", None)
+                customer_name = getattr(booking, "guest_name", None) or customer_name
+            if not customer_email:
+                for folio_order in bill.folio.orders or []:
+                    customer_email = getattr(folio_order, "customer_email", None)
+                    if customer_email:
+                        break
+        if not customer_email and bill.order:
+            customer_email = getattr(bill.order, "email", None)
+
+        if customer_email and "@" in customer_email:
+            from app.services.email_service import send_email
+            pdf_buffer = _build_bill_pdf(bill)
+            html = (
+                f"<p>Dear {escape(customer_name)},</p>"
+                f"<p>Thank you for choosing <strong>Hotel Grand Garden</strong>.</p>"
+                f"<p>Your bill <strong>{escape(str(bill.bill_number))}</strong> is attached as an A4 PDF.</p>"
+                f"<p><strong>Total: Rs. {escape(str(bill.total))}</strong></p>"
+            )
+            sent = send_email(
+                customer_email,
+                f"Your Bill {bill.bill_number} | Hotel Grand Garden",
+                html,
+                f"Your Hotel Grand Garden bill {bill.bill_number}. Total Rs. {bill.total}.",
+                attachments=[(f"{bill.bill_number}.pdf", pdf_buffer, "application/pdf")],
+            )
+            if sent:
+                flash(f"Bill emailed to {customer_email}.", "success")
+            else:
+                flash("Bill print opened, but email could not be sent. Check HMS mail settings/logs.", "warning")
     except Exception:
-        pass
+        import logging
+        logging.getLogger(__name__).exception("Could not email bill %s", bill.bill_number)
+        flash("Bill print opened, but customer email failed. Check HMS mail settings/logs.", "warning")
     return render_template("billing/print.html", bill=bill, reprint=False)
 
 
