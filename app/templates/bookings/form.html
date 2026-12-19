@@ -13,19 +13,28 @@
         <div class="form-group"><label>Email</label><input name="email" type="email"></div>
         <div class="form-group"><label>Check-in</label><input name="check_in" id="check_in" type="datetime-local" required></div>
         <div class="form-group"><label>Check-out</label><input name="check_out" id="check_out" type="datetime-local" required></div>
-        <div class="form-group"><label>Room</label>
+        <div class="form-group"><label>Room Class</label>
+          <select name="room_type" id="room_type" required>
+            <option value="">Select room class</option>
+            {% for c in room_classes %}
+            <option value="{{ c }}" {% if selected_room_type|default('') == c %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group"><label>Room (selected class only)</label>
           <select name="room_id" id="room_id" required>
             {% for r in rooms %}
-            <option value="{{ r.id }}" data-price="{{ r.price or 0 }}">{{ r.number }} — {{ r.room_type }} (Rs. {{ r.price }})</option>
+            <option value="{{ r.id }}" data-room-type="{{ r.room_type }}" data-price="{{ r.price or 0 }}">{{ r.number }} — Rs. {{ r.price }}</option>
             {% else %}
-            <option value="">Select dates — no free rooms listed yet</option>
+            <option value="">Select dates and room class</option>
             {% endfor %}
           </select>
         </div>
         <div class="form-group"><label>Guests</label><input name="num_guests" type="number" value="1" min="1"></div>
         <div class="form-group"><label>Nights</label><input id="nights_display" type="text" readonly value="—" style="background:#f5f5f5"></div>
         <div class="form-group"><label>Advance (mandatory)</label><input name="advance_amount" id="advance_amount" type="number" step="0.01" required></div>
-        <div class="form-group"><label>Total Amount (auto)</label><input name="total_amount" id="total_amount" type="number" step="0.01" value="0" readonly style="background:#f5f5f5"></div>
+        <div class="form-group"><label>Weekend Discount (auto)</label><input id="weekend_discount" type="text" readonly value="Rs. 0" style="background:#f5f5f5"></div>
+        <div class="form-group"><label>Total Amount (after discount)</label><input name="total_amount" id="total_amount" type="number" step="0.01" value="0" readonly style="background:#f5f5f5"></div>
         <div class="form-group"><label>Status</label>
           <select name="status"><option value="confirmed">Confirmed</option><option value="pending">Pending</option></select>
         </div>
@@ -42,6 +51,8 @@
 <script>
 (function(){
   var room = document.getElementById("room_id");
+  var roomClass = document.getElementById("room_type");
+  var discountEl = document.getElementById("weekend_discount");
   var ci = document.getElementById("check_in");
   var co = document.getElementById("check_out");
   var total = document.getElementById("total_amount");
@@ -58,14 +69,38 @@
     if (ms <= 0) { nightsEl.value = "Invalid"; total.value = 0; return; }
     var nights = Math.max(1, Math.ceil(ms / (24 * 60 * 60 * 1000)));
     nightsEl.value = nights + " night(s)";
-    var t = Math.round(price * nights * 100) / 100;
-    total.value = t;
-    if (hint) hint.textContent = "Rs. " + price.toLocaleString() + " × " + nights + " = Rs. " + t.toLocaleString();
+    var start = new Date(ci.value.slice(0, 10) + "T00:00:00");
+    var weekendNights = 0;
+    for (var i = 0; i < nights; i++) {
+      var night = new Date(start);
+      night.setDate(start.getDate() + i);
+      if (night.getDay() === 5 || night.getDay() === 6) weekendNights++;
+    }
+    var discount = weekendNights * 200;
+    var roomCharge = Math.round(price * nights * 100) / 100;
+    var t = Math.max(0, roomCharge - discount);
+    total.value = t.toFixed(2);
+    if (discountEl) discountEl.value = "Rs. " + discount.toLocaleString() + " (" + weekendNights + " Fri/Sat night(s))";
+    if (hint) hint.textContent = "Room charge Rs. " + roomCharge.toLocaleString() + " − weekend discount Rs. " + discount.toLocaleString() + " = Rs. " + t.toLocaleString();
+  }
+
+  function filterRoomsByClass() {
+    if (!room || !roomClass) return;
+    var wanted = roomClass.value;
+    var firstVisible = null;
+    Array.prototype.forEach.call(room.options, function (o) {
+      var visible = !!o.value && (!wanted || o.getAttribute("data-room-type") === wanted);
+      o.hidden = !visible;
+      if (visible && !firstVisible) firstVisible = o;
+    });
+    if (firstVisible && (!room.selectedOptions.length || room.selectedOptions[0].hidden)) room.value = firstVisible.value;
+    if (room.options.length && (!room.value || room.options[room.selectedIndex].hidden)) room.value = firstVisible ? firstVisible.value : "";
   }
 
   function reloadRooms() {
     if (!ci.value || !co.value) return;
-    fetch(api + "?check_in=" + encodeURIComponent(ci.value) + "&check_out=" + encodeURIComponent(co.value))
+    var classQuery = roomClass && roomClass.value ? "&room_type=" + encodeURIComponent(roomClass.value) : "";
+    fetch(api + "?check_in=" + encodeURIComponent(ci.value) + "&check_out=" + encodeURIComponent(co.value) + classQuery)
       .then(function (r) { return r.json(); })
       .then(function (d) {
         var cur = room.value;
@@ -74,7 +109,8 @@
           var o = document.createElement("option");
           o.value = r.id;
           o.setAttribute("data-price", r.price);
-          o.textContent = r.number + " — " + r.room_type + " (Rs. " + r.price + ")";
+          o.setAttribute("data-room-type", r.room_type);
+          o.textContent = r.number + " — Rs. " + r.price;
           room.appendChild(o);
         });
         if (!room.options.length) {
@@ -85,14 +121,18 @@
         } else if (cur) {
           room.value = cur;
         }
+        filterRoomsByClass();
         calc();
       })
       .catch(function () {});
   }
 
   if (room) room.addEventListener("change", calc);
+  if (roomClass) roomClass.addEventListener("change", function () { reloadRooms(); filterRoomsByClass(); calc(); });
   if (ci) { ci.addEventListener("change", function () { reloadRooms(); calc(); }); }
   if (co) { co.addEventListener("change", function () { reloadRooms(); calc(); }); }
+  filterRoomsByClass();
+  calc();
 })();
 </script>
 {% endblock %}
