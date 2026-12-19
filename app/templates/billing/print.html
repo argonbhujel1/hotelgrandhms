@@ -74,7 +74,7 @@
   <div class="center bold" style="font-size:19px">{{ bill.hotel_name }}</div>
   <div class="center">{{ bill.business_name }}</div>
   <div class="center">{{ bill.address }}</div>
-  <div class="center">PAN: {{ bill.pan }}{% if bill.vat_number %} | VAT: {{ bill.vat_number }}{% endif %}</div>
+  <div class="center">PAN No.: {{ bill.pan or (hotel_settings.pan if hotel_settings else "") or "—" }}{% if bill.vat_number or (hotel_settings and hotel_settings.vat_number) %} | VAT: {{ bill.vat_number or hotel_settings.vat_number }}{% endif %}</div>
   <div class="center">{{ bill.phone }}</div>
   <hr>
   <div>Bill No: {{ bill.bill_number }}</div>
@@ -118,9 +118,6 @@
   <div class="right">Pay: {{ bill.payment_method }} | Recv: {{ bill.amount_received }} | Chg: {{ bill.change_amount }}</div>
   <hr>
   <div class="center" style="margin-top:18px">
-    {% if hotel_settings and hotel_settings.logo_path %}
-    <img class="footer-brand" src="{% if hotel_settings.logo_path.startswith('http') %}{{ hotel_settings.logo_path }}{% else %}{{ url_for('static', filename=hotel_settings.logo_path) }}{% endif %}" alt="Hotel Grand Logo">
-    {% endif %}
     {% if hotel_settings and hotel_settings.favicon_path %}
     <img class="footer-favicon" src="{% if hotel_settings.favicon_path.startswith('http') %}{{ hotel_settings.favicon_path }}{% else %}{{ url_for('static', filename=hotel_settings.favicon_path) }}{% endif %}" alt="Authorized Sign">
     {% endif %}
