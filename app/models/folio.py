@@ -25,6 +25,7 @@ class Folio(db.Model):
     last_rent_charged_date = db.Column(db.Date)  # last date room rent was posted
     room_rate = db.Column(db.Numeric(12, 2), default=0)
 
+    booking = db.relationship("Booking")
     room = db.relationship("Room")
     table = db.relationship("RestaurantTable")
     orders = db.relationship("Order", back_populates="folio")
