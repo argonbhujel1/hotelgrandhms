@@ -5,19 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bill {{ bill.bill_number }}</title>
   <style>
-    @page {
-      size: A4 portrait;
-      margin: 12mm;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    html, body {
-      min-height: 100%;
-    }
-
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
     body {
       font-family: Arial, Helvetica, sans-serif;
       font-size: 11px;
@@ -30,7 +20,6 @@
       position: relative;
       background: #fff;
     }
-
     body::before {
       content: "HOTEL GRAND";
       position: fixed;
@@ -48,72 +37,28 @@
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
-
-    body > * {
-      position: relative;
-      z-index: 1;
-    }
-
-    hr {
-      border: 0;
-      border-top: 1px dashed #666;
-      margin: 10px 0;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      table-layout: auto;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 4px 3px;
-      vertical-align: top;
-      overflow-wrap: anywhere;
-    }
-
-    thead {
-      border-bottom: 1px solid #555;
-    }
-
+    body > * { position: relative; z-index: 1; }
+    hr { border: 0; border-top: 1px dashed #666; margin: 10px 0; }
+    table { width: 100%; border-collapse: collapse; table-layout: auto; }
+    th, td { text-align: left; padding: 4px 3px; vertical-align: top; overflow-wrap: anywhere; }
+    thead { border-bottom: 1px solid #555; }
     .center { text-align: center; }
     .right { text-align: right; }
     .bold { font-weight: 700; }
     .no-print { margin-bottom: 12px; }
-
+    .footer-brand { max-height: 46px; max-width: 125px; object-fit: contain; display: block; margin: 0 auto 8px; }
+    .footer-favicon { width: 38px; height: 38px; object-fit: contain; display: block; margin: 10px auto 4px; }
     @media screen {
-      body {
-        padding: 12mm;
-        min-height: 273mm;
-        box-shadow: 0 0 8px rgba(0, 0, 0, 0.16);
-      }
+      body { padding: 12mm; min-height: 273mm; box-shadow: 0 0 8px rgba(0,0,0,.16); }
     }
-
     @media print {
       html, body {
-        width: auto;
-        max-width: none;
-        min-height: 0;
-        margin: 0;
-        padding: 0;
-        box-shadow: none;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
+        width: auto; max-width: none; min-height: 0; margin: 0; padding: 0;
+        box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact;
       }
-
-      body::before {
-        color: rgba(90, 90, 90, 0.12);
-      }
-
-      .no-print {
-        display: none !important;
-      }
-
-      tr, img {
-        break-inside: avoid;
-        page-break-inside: avoid;
-      }
+      body::before { color: rgba(90, 90, 90, 0.12); }
+      .no-print { display: none !important; }
+      tr, img { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -173,14 +118,13 @@
   <div class="right">Pay: {{ bill.payment_method }} | Recv: {{ bill.amount_received }} | Chg: {{ bill.change_amount }}</div>
   <hr>
   <div class="center" style="margin-top:18px">
-    {% if hotel_settings and hotel_settings.signature_path %}
-    <img src="{% if hotel_settings.signature_path.startswith('http') %}{{ hotel_settings.signature_path }}{% else %}{{ url_for('static', filename=hotel_settings.signature_path) }}{% endif %}" style="max-height:48px;max-width:130px">
-    {% elif hotel_settings and hotel_settings.favicon_path %}
-    <img src="{% if hotel_settings.favicon_path.startswith('http') %}{{ hotel_settings.favicon_path }}{% else %}{{ url_for('static', filename=hotel_settings.favicon_path) }}{% endif %}" style="height:36px;width:36px;object-fit:contain">
-    {% else %}
-    <div style="display:inline-block;width:36px;height:36px;background:#c9a227;border-radius:6px;line-height:36px;font-weight:800">HG</div>
+    {% if hotel_settings and hotel_settings.logo_path %}
+    <img class="footer-brand" src="{% if hotel_settings.logo_path.startswith('http') %}{{ hotel_settings.logo_path }}{% else %}{{ url_for('static', filename=hotel_settings.logo_path) }}{% endif %}" alt="Hotel Grand Logo">
     {% endif %}
-    <div style="margin-top:6px">Authorized Sign</div>
+    {% if hotel_settings and hotel_settings.favicon_path %}
+    <img class="footer-favicon" src="{% if hotel_settings.favicon_path.startswith('http') %}{{ hotel_settings.favicon_path }}{% else %}{{ url_for('static', filename=hotel_settings.favicon_path) }}{% endif %}" alt="Authorized Sign">
+    {% endif %}
+    <div>Authorized Sign</div>
     <div style="margin-top:8px;white-space:pre-line;font-size:11px">Prepared By:
 HOTEL GRAND GARDEN
 Family Restaurant &amp; Bar</div>
