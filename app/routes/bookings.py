@@ -101,7 +101,10 @@ def add_booking():
         .all() if row[0]
     ]
     if request.method == "POST":
-        room_id = int(request.form.get("room_id") or 0)
+        try:
+            room_id = int(request.form.get("room_id") or 0)
+        except (TypeError, ValueError):
+            room_id = 0
         selected_room_type = (request.form.get("room_type") or "").strip()
         try:
             check_in = datetime.strptime(request.form.get("check_in"), "%Y-%m-%dT%H:%M")
@@ -114,7 +117,7 @@ def add_booking():
             return render_template("bookings/form.html", booking=None, rooms=rooms, room_classes=room_classes)
         # Recompute free rooms for selected dates and selected room class.
         rooms = rooms_free_for_range(check_in, check_out)
-        rooms = [r for r in rooms if r.room_type == selected_room_type]
+        rooms = [r for r in rooms if selected_room_type and r.room_type == selected_room_type]
         room = db.session.get(Room, room_id)
         advance = Decimal(request.form.get("advance_amount") or "0")
         if advance <= 0:
